@@ -45,7 +45,7 @@ function ListeningQuestion({ state, onChange }) {
   return (
     <>
       <View style={styles.card}>
-        <Heading title={t('guidedListening')} detail={t(listening.questionKey)} />
+        <Heading title={t(listening.questionKey)} />
         {clip && <>
           <ReferenceAudio uri={`${API_URL}${clip.audioPath}?clarity=1`} stream />
           <SourceLinks sources={clip.sources} />
@@ -91,7 +91,6 @@ function StudyCard({ card }) {
   const words = [...new Set(card.expression.match(/\p{L}[\p{L}\p{M}'’-]*/gu) ?? [])];
   return (
     <View style={styles.card}>
-      <Text style={styles.eyebrow}>{t('learn')}</Text>
       <View style={styles.row}>
         <View style={styles.rowText}><Heading title={card.expression} detail={t(card.meaningKey)} /></View>
         <WordAudio text={card.expression} />
@@ -107,7 +106,6 @@ function StudyCard({ card }) {
       {showWords && words.map(word => <View key={word} style={styles.row}>
         <Text style={[styles.strong, styles.rowText]}>{word}</Text><WordAudio text={word} />
       </View>)}
-      <Text style={styles.caption}>{t('wordAudioNote')}</Text>
     </View>
   );
 }
@@ -141,18 +139,17 @@ function RoleplayTurn({ state, tutorId, onTutorChange, onChange, onFinishTurn })
 
   return (
     <>
-      <Heading title={t('guidedRoleplay')} detail={t(turn.goalKey)} />
+      <Heading title={t(turn.goalKey)} />
       <TutorPicker id={profile.id} onSelect={onTutorChange} />
       <View style={[styles.card, styles.row]}>
         <TutorAvatar id={profile.id} speaking={speaking} />
         <View style={styles.rowText}>
-          <Text style={styles.caption}>{profile.name}</Text>
           <Text style={styles.strong}>{turn.prompt}</Text>
         </View>
         <WordAudio text={turn.prompt} onPlayingChange={setSpeaking} disabled={busy} />
       </View>
       {waiting ? <View style={styles.card} accessibilityLiveRegion="polite">
-        <Text style={styles.strong}>{t(`guidedOutcome.${state.feedback}`)}</Text>
+        {state.feedback !== 'hint' && <Text style={styles.strong}>{t(`guidedOutcome.${state.feedback}`)}</Text>}
         {state.feedback !== 'next' && <Text style={styles.body}>{t(turn.hintKey)}</Text>}
         {state.feedback === 'next' ? <Button onPress={() => onFinishTurn(true)}>{t(last ? 'finishLesson' : 'continue')}</Button>
           : <Button onPress={() => onChange({ ...state, feedback: null })}>{t('retry')}</Button>}
@@ -167,10 +164,12 @@ function RoleplayTurn({ state, tutorId, onTutorChange, onChange, onFinishTurn })
         {speechAvailable && <>
           <Button kind="secondary" icon={voice.recording ? 'square' : 'mic'} disabled={voice.busy || voice.transcribing}
             onPress={() => void voice.toggleRecording()}>{t(voice.recording ? 'stopRecording' : 'record')}</Button>
-          {voice.uri && !voice.recording && <Button kind="secondary" disabled={busy} onPress={transcribe}>
-            {t(voice.transcribing ? 'transcribing' : 'transcribe')}
-          </Button>}
-          <Text style={styles.caption}>{t('speechConsent')}</Text>
+          {voice.uri && !voice.recording && <>
+            <Text style={styles.caption}>{t('speechConsent')}</Text>
+            <Button kind="secondary" disabled={busy} onPress={transcribe}>
+              {t(voice.transcribing ? 'transcribing' : 'transcribe')}
+            </Button>
+          </>}
           {voice.transcript === '' && <Text style={styles.body} accessibilityLiveRegion="polite">{t('speechEmpty')}</Text>}
         </>}
         {voice.message && <Text style={styles.status} accessibilityLiveRegion="polite">{t(voice.message)}</Text>}
@@ -205,11 +204,11 @@ export function GuidedLesson({ state, tutorId, onTutorChange, onClose, onChange,
           <Text style={styles.strong}>{t(lesson.titleKey)}</Text>
           <Text style={styles.caption}>{t('stepOfTotal', { step, total })}</Text>
         </View>
+        <PronunciationSpeed />
       </View>
       <View style={screen.progress} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: total, now: step }}>
         <View style={[screen.filled, { width: `${step * 100 / total}%` }]} />
       </View>
-      <PronunciationSpeed />
       {state.phase === 'study' && <>
         <StudyCard key={card.id} card={card} />
         <Button onPress={() => onChange(state.step + 1 === count

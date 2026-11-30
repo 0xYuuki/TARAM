@@ -81,7 +81,7 @@ export function PronunciationSpeed() {
     style={({ pressed }) => [screen.speed, slow && styles.selected, pressed && styles.pressed]}>
     <Icon name="clock" size={16} color={palette.green} />
     <Text style={styles.strong}>{t('slowPronunciation')}</Text>
-    <Text style={styles.caption}>{t(slow ? 'speedOn' : 'speedOff')}</Text>
+    {slow && <Icon name="check" size={14} color={palette.green} />}
   </Pressable>;
 }
 
@@ -121,6 +121,6 @@ export function WordAudio({ text, uri, onPlayingChange, disabled = false }) {
 const screen = StyleSheet.create({
   control: { alignSelf: 'flex-end' },
   message: { color: palette.rust, width: 100, alignSelf: 'flex-end', textAlign: 'right', fontSize: 12, marginTop: 4 },
-  speed: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44,
-    paddingHorizontal: 12, borderRadius: 13, borderColor: palette.line, borderWidth: 1, backgroundColor: palette.surface },
+  speed: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44,
+    paddingHorizontal: 9, borderRadius: 12, borderColor: palette.line, borderWidth: 1, backgroundColor: palette.surface },
 });

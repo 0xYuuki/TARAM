@@ -48,7 +48,7 @@ function LanguagePicker({ visible, current, onSelect, onClose }) {
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={screen.modalBackdrop}>
         <View accessibilityViewIsModal style={[styles.card, screen.languagePanel]}>
-          <Heading title={t('appLanguage')} detail={t('languageHint')} />
+          <Heading title={t('appLanguage')} />
           <View accessibilityRole="radiogroup" accessibilityLabel={t('appLanguage')} style={screen.languageList}>
             {LANGUAGES.map(language => {
               const checked = current === language.id;
@@ -85,7 +85,7 @@ function Progress({ progress, onSync, syncing, onRemove }) {
 
   return (
     <>
-      <Heading title={t('yourProgress')} detail={t('progressIntro')} />
+      <Heading title={t('yourProgress')} />
       <View style={screen.statGrid}>
         <View style={[styles.card, screen.stat]}><Text style={screen.statValue}>{completed}</Text><Text style={styles.caption}>{t('lessonsCompleted')}</Text></View>
         <View style={[styles.card, screen.stat]}><Text style={screen.statValue}>{progress.attempts.length ? `${average}%` : '—'}</Text><Text style={styles.caption}>{t('averageScore')}</Text></View>
@@ -109,20 +109,19 @@ function Progress({ progress, onSync, syncing, onRemove }) {
           );
         }) : <Text style={styles.body}>{t('emptyResults')}</Text>}
       </View>
-      <View style={styles.card}>
+      {offlineLessons.length > 0 && <View style={styles.card}>
         <Text style={styles.strong}>{t('offlineLessons')}</Text>
-        {offlineLessons.length ? offlineLessons.map(({ id, track, title }) => (
+        {offlineLessons.map(({ id, track, title }) => (
           <View key={id} style={styles.row}>
             <Text style={[styles.body, styles.rowText]}>{track.name} · {title}</Text>
             <Button kind="secondary" onPress={() => onRemove(id)}>{t('remove')}</Button>
           </View>
-        )) : <Text style={styles.body}>{t('emptyOffline')}</Text>}
-      </View>
-      <View style={styles.card}>
-        <Text style={styles.strong}>{t('progressSync')}</Text>
-        <Text style={styles.body}>{syncConfigured ? t(pending === 1 ? 'syncPendingOne' : 'syncPending', { count: pending }) : t('savedOnDevice')}</Text>
-        {syncConfigured && <Button icon="refresh-cw" onPress={onSync} disabled={syncing || pending === 0}>{t(syncing ? 'syncing' : 'syncNow')}</Button>}
-      </View>
+        ))}
+      </View>}
+      {syncConfigured && pending > 0 && <View style={[styles.card, styles.row]}>
+        <Text style={[styles.body, styles.rowText]}>{t(pending === 1 ? 'syncPendingOne' : 'syncPending', { count: pending })}</Text>
+        <Button kind="secondary" icon="refresh-cw" onPress={onSync} disabled={syncing}>{t(syncing ? 'syncing' : 'syncNow')}</Button>
+      </View>}
     </>
   );
 }
@@ -308,7 +307,9 @@ function Shell() {
               <Image source={wordmark} accessible accessibilityLabel="Taram" style={screen.wordmarkImage} />
             </View>
           </View>
-          <View style={screen.headerTrack}><Icon name="map-pin" size={14} color={palette.green} /><Text style={screen.headerTrackText}>{track.name}</Text></View>
+          {(tab === 'practice' || (tab === 'learn' && view === 'dictionary')) && <View style={screen.headerTrack}>
+            <Icon name="map-pin" size={14} color={palette.green} /><Text style={screen.headerTrackText}>{track.name}</Text>
+          </View>}
           <Pressable accessibilityRole="button" accessibilityLabel={t('currentLanguage', { language: language.label })}
             aria-expanded={languageOpen} onPress={() => { Keyboard.dismiss(); setLanguageOpen(true); }}
             style={({ pressed }) => [screen.languageButton, pressed && styles.pressed]}>
@@ -319,7 +320,7 @@ function Shell() {
         <ScrollView ref={scroller} style={screen.scroll} contentContainerStyle={screen.content} keyboardShouldPersistTaps="handled">
           {!!notice && <Text accessibilityLiveRegion="polite" style={screen.notice}>{t(notice)}</Text>}
           {saveError && <Text accessibilityLiveRegion="polite" style={styles.status}>{t('saveError')}</Text>}
-          {tab === 'learn' && view === 'home' && <LearnHome track={track} lesson={lesson} lessons={lessons} offline={progress.offline} completed={completed}
+          {tab === 'learn' && view === 'home' && <LearnHome track={track} lessons={lessons} offline={progress.offline} completed={completed}
             guided={guided} onGuided={startGuided}
             onStart={startLesson} onDownload={saveOffline} onCompare={() => { setNotice(''); setView('compare'); }}
             onDictionary={() => { setNotice(''); setView('dictionary'); }}
@@ -385,7 +386,7 @@ const screen = StyleSheet.create({
   languageList: { gap: 7 },
   languageOption: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, borderRadius: 12, borderWidth: 1, borderColor: palette.line },
   scroll: { flex: 1 },
-  content: { paddingHorizontal: 17, paddingTop: 5, paddingBottom: 24, gap: 14 },
+  content: { paddingHorizontal: 17, paddingTop: 10, paddingBottom: 24, gap: 12 },
   navigation: { minHeight: 66, borderTopWidth: 1, borderTopColor: palette.line, backgroundColor: palette.surface, flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
   tab: { minHeight: 54, flex: 1, gap: 2, alignItems: 'center', justifyContent: 'center' },
   tabIcon: { height: 31, width: 54, borderRadius: 13, justifyContent: 'center', alignItems: 'center' },

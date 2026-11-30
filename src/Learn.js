@@ -7,74 +7,52 @@ import { cardMeaning } from './reviewedCorpus';
 import { Button, Heading, Icon, IconButton, palette, styles } from './ui';
 import { PronunciationSpeed, WordAudio } from './WordAudio';
 
-export function LearnHome({ track, lesson, lessons, offline, completed, guided, onGuided, onTrack, onDownload, onStart, onCompare, onDictionary }) {
+export function LearnHome({ track, lessons, offline, completed, guided, onGuided, onTrack, onDownload, onStart, onCompare, onDictionary }) {
   const t = useText();
-  const title = lesson.title ?? t(lesson.titleKey);
 
   return (
     <>
-      {guided && <View style={screen.guided}>
-        <View style={styles.row}>
-          <View style={screen.guidedIcon}><Icon name="message-circle" color={palette.forest} /></View>
-          <View style={styles.rowText}>
-            <Text style={screen.heroLabel}>{t('guidedTrack')}</Text>
-            <Text accessibilityRole="header" style={screen.guidedTitle}>{t(guided.lesson.titleKey)}</Text>
-          </View>
-        </View>
-        <Text style={screen.heroDetail}>{t(guided.lesson.introKey)}</Text>
-        <Button kind="bright" icon="arrow-right" onPress={onGuided}>{t(guided.label)}</Button>
-      </View>}
-      <Button kind="secondary" icon="search" onPress={onDictionary}>{t('dictionary')}</Button>
+      <View style={screen.guided}>
+        <Text accessibilityRole="header" style={screen.guidedTitle}>{t(guided.lesson.titleKey)}</Text>
+        <Button kind="bright" icon="arrow-right" style={screen.guidedAction} onPress={onGuided}>{t(guided.label)}</Button>
+      </View>
+      <View style={styles.row}>
+        <Button kind="secondary" style={styles.rowText} icon="search" onPress={onDictionary}>{t('dictionary')}</Button>
+        <Button kind="secondary" style={styles.rowText} icon="layers" onPress={onCompare}>{t('compareTracks')}</Button>
+      </View>
 
-      {!guided && <View style={screen.hero}>
-        <View pointerEvents="none" style={screen.heroArt}>
-          <View style={[screen.halo, screen.haloOuter]} />
-          <View style={[screen.halo, screen.haloInner]} />
-          <View style={screen.heroGlyph}><Icon name={lesson.icon} size={44} color={palette.lime} /></View>
-        </View>
-        <Text style={screen.heroLabel}>{t('centralBikol').toUpperCase()} · {track.name.toUpperCase()}</Text>
-        <Text accessibilityRole="header" style={screen.heroTitle}>{title}</Text>
-        <Text style={screen.heroDetail}>{lesson.description ?? t(lesson.introKey)}</Text>
-        <Button style={screen.heroButton} kind="bright" icon="arrow-right" onPress={() => onStart(lesson)}>{t(completed.has(lesson.id) ? 'practiceAgain' : 'startLesson')}</Button>
-      </View>}
-
-      <Heading title={t('yourTrack')} />
-      <View style={screen.trackGrid}>
+      <View style={screen.trackGrid} accessibilityRole="radiogroup" accessibilityLabel={t('yourTrack')}>
         {TRACKS.map(item => {
           const active = item.id === track.id;
           return (
-            <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: active }} onPress={() => onTrack(item.id)}
+            <Pressable key={item.id} accessibilityRole="radio" aria-checked={active} accessibilityState={{ checked: active }} onPress={() => onTrack(item.id)}
               style={({ pressed }) => [screen.trackTile, active && screen.activeTile, pressed && styles.pressed]}>
-              <View style={[screen.trackMark, { backgroundColor: item.color }]}><Text style={screen.trackLetter}>{item.mark}</Text></View>
               <Text style={screen.trackName}>{item.name}</Text>
-              <Text style={styles.caption}>{item.id === 'partido' ? 'Goa' : t('centralBikol')}</Text>
             </Pressable>
           );
         })}
       </View>
 
       <Heading title={t('yourLessons')} />
-      {lessons.map(item => {
+      <View style={styles.list}>{lessons.map((item, index) => {
         const itemTitle = item.title ?? t(item.titleKey);
         const saved = offline.includes(item.id);
         return (
-          <View key={item.id} style={[styles.card, styles.row]}>
+          <View key={item.id} style={[styles.row, styles.listRow, index > 0 && styles.divider]}>
             <Pressable accessibilityRole="button" accessibilityLabel={t('openLesson', { lesson: itemTitle })}
               onPress={() => onStart(item)} style={({ pressed }) => [styles.row, screen.lessonLink, pressed && styles.pressed]}>
               <View style={screen.lessonIcon}><Icon name={item.icon} color={palette.green} /></View>
               <View style={styles.rowText}>
                 <Text style={styles.strong}>{itemTitle}</Text>
-                <Text style={styles.caption}>{t('expressions', { count: item.cards.length })}{completed.has(item.id) ? ` · ${t('completed')}` : ''}</Text>
-                {item.prototype && <Text style={styles.caption}>{t('importedPrototype')}</Text>}
+                <Text style={styles.caption}>{[t('expressions', { count: item.cards.length }), item.prototype && t('importedPrototype'),
+                  completed.has(item.id) && t('completed')].filter(Boolean).join(' · ')}</Text>
               </View>
             </Pressable>
             {item.cached !== false && <IconButton icon={saved ? 'check' : 'download'} label={t(saved ? 'savedOffline' : 'saveOffline', { lesson: itemTitle })}
               selected={saved} disabled={saved} onPress={() => onDownload(item)} />}
           </View>
         );
-      })}
-      <Button kind="secondary" icon="layers" onPress={onCompare}>{t('compareTracks')}</Button>
-      <Text style={styles.caption}>{t('prototypeNotice')}</Text>
+      })}</View>
     </>
   );
 }
@@ -126,12 +104,12 @@ export function Lesson({ lesson, onClose, onComplete }) {
       <View style={styles.row}>
         <IconButton icon="arrow-left" label={t('backToLessons')} onPress={onClose} />
         <View style={styles.rowText}>
-          <Text style={styles.eyebrow}>{lesson.track.name.toUpperCase()} · {t(quiz ? 'practice' : 'learn').toUpperCase()}</Text>
-          <Text style={styles.caption}>{t('stepOfTotal', { step: step + 1, total: lesson.cards.length })}</Text>
+          <Text style={styles.strong}>{lesson.title ?? t(lesson.titleKey)}</Text>
+          <Text style={styles.caption}>{t('stepOfTotal', { step: step + 1, total: lesson.cards.length })}
+            {lesson.prototype ? ` · ${t('importedPrototype')}` : ''}</Text>
         </View>
+        <PronunciationSpeed />
       </View>
-      {lesson.prototype && <Text style={styles.caption}>{t('importedPrototype')}</Text>}
-      <PronunciationSpeed />
       <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: lesson.cards.length, now: step + 1 }} style={screen.bar}>
         <View style={[screen.barFill, { width: `${(step + 1) / lesson.cards.length * 100}%` }]} />
       </View>
@@ -177,8 +155,11 @@ export function Compare({ onClose }) {
 
   return (
     <>
-      <IconButton icon="arrow-left" label={t('backToLessons')} onPress={onClose} />
-      <Heading title={t('compareTracks')} detail={t('compareIntro')} />
+      <View style={styles.row}>
+        <IconButton icon="arrow-left" label={t('backToLessons')} onPress={onClose} />
+        <View style={styles.rowText}><Heading title={t('compareTracks')} /></View>
+      </View>
+      <Text style={styles.caption}>{t('compareNotice')}</Text>
       {UNITS.map(unit => (
         <React.Fragment key={unit.id}>
           <Heading title={t(unit.titleKey)} />
@@ -197,33 +178,20 @@ export function Compare({ onClose }) {
           ))}
         </React.Fragment>
       ))}
-      <Text style={styles.caption}>{t('compareNotice')}</Text>
     </>
   );
 }
 
 const screen = StyleSheet.create({
   option: { minHeight: 44, justifyContent: 'center' },
-  guided: { backgroundColor: palette.forest, borderRadius: 24, padding: 19, gap: 14 },
-  guidedIcon: { width: 44, height: 44, borderRadius: 13, backgroundColor: palette.lime, alignItems: 'center', justifyContent: 'center' },
-  guidedTitle: { color: '#FFFFFF', fontSize: 25, lineHeight: 30, fontWeight: '800' },
-  hero: { minHeight: 218, backgroundColor: palette.forest, borderRadius: 24, padding: 22, gap: 10, overflow: 'hidden' },
-  heroLabel: { alignSelf: 'flex-start', color: '#EAEDA6', fontSize: 12, fontWeight: '800', letterSpacing: 0.8 },
-  heroTitle: { color: '#FFFDF1', fontSize: 35, lineHeight: 41, letterSpacing: -1.3, fontWeight: '800', maxWidth: '85%' },
-  heroDetail: { color: '#E1E9DE', fontSize: 15, lineHeight: 21, maxWidth: 230 },
-  heroButton: { alignSelf: 'flex-start', marginTop: 6 },
-  heroArt: { position: 'absolute', width: 201, height: 209, right: -52, bottom: -34, opacity: 0.8 },
-  halo: { position: 'absolute', borderRadius: 120, borderWidth: 1, borderColor: '#83AD8B' },
-  haloOuter: { width: 186, height: 186, top: 1, left: 1 },
-  haloInner: { width: 156, height: 156, top: 16, left: 16 },
-  heroGlyph: { position: 'absolute', width: 88, height: 88, top: 50, left: 48, transform: [{ rotate: '-14deg' }], borderRadius: 27, alignItems: 'center', justifyContent: 'center', backgroundColor: '#2C6952' },
-  trackGrid: { flexDirection: 'row', gap: 8 },
-  trackTile: { flex: 1, borderWidth: 1, borderColor: palette.line, backgroundColor: palette.surface, borderRadius: 16, paddingHorizontal: 8, paddingVertical: 10, alignItems: 'center', gap: 4 },
-  activeTile: { borderColor: palette.green, backgroundColor: palette.mint },
-  trackMark: { width: 31, height: 31, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginBottom: 3 },
-  trackLetter: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
-  trackName: { color: palette.ink, fontSize: 14, fontWeight: '800' },
-  lessonIcon: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.peach },
+  guided: { backgroundColor: palette.forest, borderRadius: 22, padding: 20, gap: 16 },
+  guidedTitle: { color: palette.surface, fontSize: 29, lineHeight: 34, fontWeight: '800', letterSpacing: -0.7 },
+  guidedAction: { alignSelf: 'flex-start' },
+  trackGrid: { flexDirection: 'row', padding: 3, gap: 3, borderRadius: 14, backgroundColor: palette.mint },
+  trackTile: { flex: 1, minHeight: 44, paddingHorizontal: 5, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  activeTile: { backgroundColor: palette.surface },
+  trackName: { color: palette.ink, fontSize: 14, fontWeight: '700' },
+  lessonIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.mint },
   lessonLink: { flex: 1, minHeight: 48 },
   bar: { height: 8, borderRadius: 6, backgroundColor: '#DDE5DA', overflow: 'hidden' },
   barFill: { height: 8, borderRadius: 6, backgroundColor: palette.green },

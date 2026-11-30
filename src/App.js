@@ -4,6 +4,8 @@ import { randomUUID } from 'expo-crypto';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { CORPUS, getLesson, getTrack, resolveLessonId, TRACKS, UNITS } from './corpus';
 import { Dictionary } from './Dictionary';
+import { GuidedLesson } from './GuidedLesson';
+import { createGuidedSession, guidedReviewResults, NAGA_MEETING } from './guidedProgress';
 import { LanguageContext, useText } from './languageContext';
 import { Compare, LearnHome, Lesson } from './Learn';
 import { createTranslator, getLanguage, LANGUAGES } from './localization';
@@ -21,6 +23,22 @@ const TABS = [
 ];
 
 const wordmark = require('../assets/taram-wordmark.png');
+
+function GuidedResults({ details }) {
+  const t = useText();
+  return <>
+    <Text style={styles.strong}>{t('guidedQuizResult', { correct: details.quizCorrect, total: details.quizTotal })}</Text>
+    {details.turns.map(turn => {
+      const goal = NAGA_MEETING.turns.find(item => item.id === turn.id);
+      if (!goal) return null;
+      return <View key={turn.id} style={styles.row}>
+        <Icon name={turn.completed ? 'check-circle' : 'rotate-ccw'} color={turn.completed ? palette.green : palette.rust} size={16} />
+        <Text style={[styles.body, styles.rowText]}>{t(goal.goalKey)}</Text>
+        <Text style={styles.caption}>{t(!turn.completed ? 'guidedGoalSkipped' : turn.needsReview ? 'guidedGoalAssisted' : 'guidedGoalMet')}</Text>
+      </View>;
+    })}
+  </>;
+}
 
 function LanguagePicker({ visible, current, onSelect, onClose }) {
   const t = useText();
@@ -75,12 +93,15 @@ function Progress({ progress, onSync, syncing, onRemove }) {
         <Text style={styles.strong}>{t('recentLessons')}</Text>
         {progress.attempts.length ? [...progress.attempts].reverse().slice(0, 5).map(attempt => {
           const lesson = resolveLessonId(attempt.lessonId);
-          const title = lesson ? t(lesson.unit.titleKey) : progress.reviewedLessonTitles[attempt.lessonId] ?? attempt.lessonId;
+          const guided = progress.guidedResults[attempt.id];
+          const title = attempt.lessonId === NAGA_MEETING.id ? t(NAGA_MEETING.titleKey)
+            : lesson ? t(lesson.unit.titleKey) : progress.reviewedLessonTitles[attempt.lessonId] ?? attempt.lessonId;
           return (
             <View key={attempt.id} style={styles.row}>
               <View style={styles.rowText}>
                 <Text style={styles.body}>{title} · {getTrack(attempt.trackId)?.name ?? attempt.trackId}</Text>
                 <Text style={styles.caption}>{new Date(attempt.completedAt).toLocaleDateString()}</Text>
+                {guided && <GuidedResults details={guided} />}
               </View>
               <Text style={styles.strong}>{attempt.correct}/{attempt.total}</Text>
             </View>
@@ -183,7 +204,7 @@ function Shell() {
     return () => clearInterval(retry);
   }, [ready, syncNow]);
 
-  useEffect(() => { scroller.current?.scrollTo({ y: 0, animated: false }); }, [tab, view]);
+  useEffect(() => { scroller.current?.scrollTo({ y: 0, animated: false }); }, [tab, view, progress?.guidedSession?.phase, progress?.guidedSession?.step]);
 
   useEffect(() => {
     if (Platform.OS === 'web') document.documentElement.lang = language.id;
@@ -198,6 +219,35 @@ function Shell() {
     setNotice('');
     setView('home');
     setTab(next);
+  }
+
+  function chooseTutor(id) {
+    if (id !== stateRef.current.tutorId) void update(value => ({ ...value, tutorId: id }));
+  }
+
+  function startGuided() {
+    const id = stateRef.current.guidedSession?.id ?? randomUUID();
+    void update(value => ({ ...value, trackId: NAGA_MEETING.trackId, guidedSession: value.guidedSession ?? createGuidedSession(id) }));
+    setNotice('');
+    setView('guided');
+  }
+
+  function changeGuided(next) {
+    void update(value => value.guidedSession?.id === next.id ? { ...value, guidedSession: next } : value);
+  }
+
+  function completeGuided(active, turns) {
+    if (stateRef.current.guidedSession?.id !== active.id) return;
+    const details = { quizCorrect: active.quiz.filter(item => item.correct).length, quizTotal: active.quiz.length, turns };
+    const attempt = {
+      id: active.id, trackId: NAGA_MEETING.trackId, lessonId: NAGA_MEETING.id, corpusVersion: NAGA_MEETING.version,
+      correct: details.quizCorrect + turns.filter(turn => turn.completed).length,
+      total: details.quizTotal + turns.length, completedAt: new Date().toISOString(),
+    };
+    void update(value => addAttempt({ ...value, guidedSession: null, guidedResults: { ...value.guidedResults, [attempt.id]: details } },
+      attempt, guidedReviewResults(active.quiz, turns))).then(saved => { if (saved) void syncNow(false); });
+    setResult(attempt);
+    setView('result');
   }
 
   function startLesson(item) {
@@ -242,7 +292,11 @@ function Shell() {
   const completed = new Set(progress.attempts.map(attempt => attempt.lessonId));
   const now = Date.now();
   const uniqueCards = new Map(lessons.flatMap(item => item.cards.map(card => [card.id, card])));
+  if (track.id === NAGA_MEETING.trackId) for (const card of NAGA_MEETING.cards) uniqueCards.set(card.id, card);
   const due = [...uniqueCards.values()].filter(card => progress.reviews[card.id]?.dueAt <= now);
+  const guided = { lesson: NAGA_MEETING, label: progress.guidedSession ? 'guidedContinue'
+    : completed.has(NAGA_MEETING.id) ? 'practiceAgain' : 'guidedStart' };
+  const guidedResult = result && progress.guidedResults[result.id];
 
   const content = (
     <SafeAreaView style={screen.safe} edges={['top', 'bottom', 'left', 'right']}>
@@ -265,20 +319,24 @@ function Shell() {
           {!!notice && <Text accessibilityLiveRegion="polite" style={screen.notice}>{t(notice)}</Text>}
           {saveError && <Text accessibilityLiveRegion="polite" style={styles.status}>{t('saveError')}</Text>}
           {tab === 'learn' && view === 'home' && <LearnHome track={track} lesson={lesson} lessons={lessons} offline={progress.offline} completed={completed}
+            guided={guided} onGuided={startGuided}
             onStart={startLesson} onDownload={saveOffline} onCompare={() => { setNotice(''); setView('compare'); }}
             onDictionary={() => { setNotice(''); setView('dictionary'); }}
             onTrack={id => { setNotice(''); void update(value => ({ ...value, trackId: id })); }} />}
           {tab === 'learn' && view === 'lesson' && session.current && <Lesson key={session.current.id} lesson={session.current.lesson} onClose={() => setView('home')} onComplete={completeLesson} />}
+          {tab === 'learn' && view === 'guided' && progress.guidedSession && <GuidedLesson state={progress.guidedSession} tutorId={progress.tutorId}
+            onTutorChange={chooseTutor} onClose={() => setView('home')} onChange={changeGuided} onComplete={completeGuided} />}
           {tab === 'learn' && view === 'dictionary' && <Dictionary track={track} onClose={() => setView('home')} />}
           {tab === 'learn' && view === 'compare' && <Compare onClose={() => setView('home')} />}
           {tab === 'learn' && view === 'result' && <View style={styles.card}>
             <Icon name="check-circle" size={36} color={palette.green} />
             <Heading title={t('lessonComplete')} detail={t('lessonScore', { correct: result.correct, total: result.total, track: track.name })} />
+            {guidedResult && <GuidedResults details={guidedResult} />}
             <Text style={styles.body}>{t('reviewsScheduled')}</Text>
             <Button onPress={() => setView('home')}>{t('backToLearn')}</Button>
           </View>}
           {tab === 'practice' && <Practice track={track} card={lesson.cards[0]} due={due} tutorId={progress.tutorId}
-            onTutorChange={id => { if (id !== progress.tutorId) void update(value => ({ ...value, tutorId: id })); }}
+            onTutorChange={chooseTutor}
             onReview={(id, correct) => { void update(value => recordReview(value, id, correct)); }} />}
           {tab === 'progress' && <Progress progress={progress} syncing={syncing} onSync={() => { void syncNow(); }}
             onRemove={id => { void update(value => ({ ...value, offline: value.offline.filter(item => item !== id) })); }} />}

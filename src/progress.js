@@ -1,6 +1,7 @@
 import { getLessonId, getTrack, UNITS } from './corpus.js';
 import { getLanguage } from './localization.js';
 import { getTutorProfile } from './tutorProfiles.js';
+import { restoreGuidedSession } from './guidedProgress.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const REVIEW_INTERVALS = [1, 3, 7, 14, 30];
@@ -14,6 +15,8 @@ export function createProgress() {
     attempts: [],
     reviews: {},
     reviewedLessonTitles: {},
+    guidedSession: null,
+    guidedResults: {},
     acknowledged: [],
     syncToken: null,
   };
@@ -25,6 +28,7 @@ export function restoreProgress(stored) {
     ...stored,
     appLanguage: getLanguage(stored?.appLanguage).id,
     tutorId: getTutorProfile(stored?.tutorId).id,
+    guidedSession: restoreGuidedSession(stored?.guidedSession),
   };
   // Older versions saved the first unit under its track ID.
   const offline = state.offline.map(id => getTrack(id) ? getLessonId(id, UNITS[0].id) : id);

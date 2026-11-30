@@ -1,0 +1,24 @@
+{
+  "id": "naga-meeting-someone",
+  "trackId": "naga",
+  "version": "naga-meeting-1",
+  "titleKey": "guidedMeetingTitle",
+  "introKey": "guidedMeetingIntro",
+  "cards": [
+    { "id": "naga-meeting-greeting", "expression": "Marhay na aga", "meaningKey": "guidedMorningMeaning", "usageKey": "guidedMorningUsage", "example": "Marhay na aga, Maya!" },
+    { "id": "naga-meeting-introduction", "expression": "Ako si Maya", "meaningKey": "guidedNameMeaning", "usageKey": "guidedNameUsage", "example": "Marhay na aga. Ako si Maya." },
+    { "id": "naga-meeting-response", "expression": "Marhay man, mabalos", "meaningKey": "guidedWellMeaning", "usageKey": "guidedWellUsage", "example": "Kumusta ka? — Marhay man, mabalos." }
+  ],
+  "listening": {
+    "prompt": "Kumusta ka?",
+    "questionKey": "guidedListenQuestion",
+    "choices": ["guidedListenMorning", "guidedListenWell", "guidedListenName"],
+    "answer": "guidedListenWell",
+    "reviewCardId": "naga-meeting-response"
+  },
+  "turns": [
+    { "id": "greet", "cardId": "naga-meeting-greeting", "goalKey": "guidedGreetGoal", "hintKey": "guidedGreetHint", "prompt": "Marhay na aga!", "patterns": ["marhay na aga", "marhay na aga po", "marhay na aga tabi"], "required": ["marhay", "aga"], "conflicts": ["banggi", "hapon", "udto"] },
+    { "id": "introduce", "cardId": "naga-meeting-introduction", "goalKey": "guidedNameGoal", "hintKey": "guidedNameHint", "prompt": "Ano an ngaran mo?", "patterns": ["ako si {name}", "an ngaran ko {name}", "an ngaran ko si {name}"], "required": ["ako", "si"], "conflicts": ["mo"] },
+    { "id": "respond", "cardId": "naga-meeting-response", "goalKey": "guidedWellGoal", "hintKey": "guidedWellHint", "prompt": "Kumusta ka?", "patterns": ["marhay man mabalos", "marhay man ako", "marhay ako", "marhay man ako mabalos", "marhay man salamat"], "required": ["marhay"], "conflicts": ["masakit", "maluya", "aga", "hapon", "banggi", "udto"] }
+  ]
+}

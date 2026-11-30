@@ -223,6 +223,35 @@ class CorpusTest(unittest.TestCase):
         self.assertEqual(error_counts('SARO, duwá!', 'saro duwa\u0301'), (0, 2, 0, 9))
         self.assertEqual(error_counts('saro', 'taro'), (1, 1, 1, 4))
 
+    def test_guided_naga_scenario_served_with_matching_local_audio(self):
+        path = '/v1/corpus/guided/naga-meeting-someone'
+        self.assertEqual(self.client.get('/v1/corpus/guided/missing').status_code, 404)
+        lesson = self.client.get(path).json()
+        self.assertEqual(lesson['trackId'], 'naga')
+        self.assertEqual(len(lesson['turns']), 3)
+        self.assertNotIn('audio', lesson['listening'])
+
+        folder = self.root / 'pld'
+        (folder / 'audio').mkdir(parents=True)
+        csv_file = folder / 'audio_metadata.csv'
+        with csv_file.open('w', encoding='utf-8', newline='') as stream:
+            rows = csv.writer(stream)
+            rows.writerow(['audio_path', 'sentence', 'dialect', 'duration'])
+            for i, sentence in enumerate(('Unrelated prompt.', lesson['listening']['prompt'])):
+                name = f'bikol_{i:05d}.flac'
+                (folder / 'audio' / name).write_bytes(b'fLaC' + bytes([i]))
+                rows.writerow([name, sentence, 'Bicol - Naga', 1])
+        manifest = self.root / 'staging' / 'pld.jsonl'
+        prepare_pld_export(csv_file, manifest)
+        local_audio = manifest.parent / 'audio'
+        with connect() as (db, mark), manifest.open(encoding='utf-8') as stream:
+            import_candidates(db, mark, stream, local_audio)
+            set_vocabulary_preview(db, mark, True)
+        with patch.dict(os.environ, {'TARAM_PLD_AUDIO_DIR': str(local_audio), 'TARAM_NONCOMMERCIAL_RESEARCH': '1'}):
+            audio = self.client.get(path).json()['listening']['audio']
+            self.assertEqual(audio['prompt'], lesson['listening']['prompt'])
+            self.assertEqual(self.client.get(audio['audioPath']).content, b'fLaC\x01')
+
 
 if __name__ == '__main__':
     unittest.main()

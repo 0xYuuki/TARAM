@@ -29,24 +29,28 @@ def clip_file(root, item):
     return path if path.is_relative_to(root) and path.is_file() else None
 
 
-@router.get('')
-def listening(offset: Annotated[int, Query(ge=0, le=10_000)] = 0):
+def available_recordings(db, mark):
     root = clips_folder()
-    if not root:
-        return {'clip': None, 'total': 0}
-    with connect() as (db, mark):
-        if not vocabulary_preview_enabled(db, mark):
-            return {'clip': None, 'total': 0}
-        records = query(db, mark, f'SELECT c.id, c.content {RECORDS} ORDER BY c.locator, c.id', (PLD_EXPORT_REVISION,)).fetchall()
-    items = [(key, json.loads(data)) for key, data in records]
-    items = [(key, item) for key, item in items if clip_file(root, item)]
-    if offset >= len(items):
-        return {'clip': None, 'total': len(items)}
-    key, item = items[offset]
+    if not root or not vocabulary_preview_enabled(db, mark):
+        return
+    records = query(db, mark, f'SELECT c.id, c.content {RECORDS} ORDER BY c.locator, c.id', (PLD_EXPORT_REVISION,)).fetchall()
+    for key, data in records:
+        item = json.loads(data)
+        if clip_file(root, item):
+            yield key, item
+
+
+def recording_result(key, item):
     source = SOURCES['pld']
     reference = source_result((source['title'], source['url'], source['license'], source['license_url'], PLD_EXPORT_REVISION))
-    return {'clip': {'id': key, 'prompt': item['reference_text'], 'audioPath': f'/v1/corpus/listening/{key}',
-                     'sources': [reference]}, 'total': len(items)}
+    return {'id': key, 'prompt': item['reference_text'], 'audioPath': f'/v1/corpus/listening/{key}', 'sources': [reference]}
+
+
+@router.get('')
+def listening(offset: Annotated[int, Query(ge=0, le=10_000)] = 0):
+    with connect() as (db, mark):
+        items = list(available_recordings(db, mark))
+    return {'clip': recording_result(*items[offset]) if offset < len(items) else None, 'total': len(items)}
 
 
 @router.get('/{clip_id}')

@@ -1,58 +1,32 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { CORPUS, TRACKS, UNITS } from './corpus';
 import { SourceLinks } from './Dictionary';
 import { useText } from './languageContext';
+import { ReferenceAudio } from './ReferenceAudio';
 import { cardMeaning } from './reviewedCorpus';
 import { Button, Heading, Icon, IconButton, palette, styles } from './ui';
 
-export function ReferenceAudio({ uri, onPlayingChange, stream = false }) {
-  const t = useText();
-  const player = useAudioPlayer(uri, { downloadFirst: !stream });
-  const status = useAudioPlayerStatus(player);
-  const [error, setError] = useState(false);
-  const playing = Boolean(uri && status.playing);
-
-  useEffect(() => {
-    if (!onPlayingChange) return;
-    onPlayingChange(playing);
-    if (playing) return () => onPlayingChange(false);
-  }, [onPlayingChange, playing]);
-
-  if (!uri) return <Text style={styles.caption}>{t('referenceAudioPending')}</Text>;
-
-  async function toggle() {
-    setError(false);
-    try {
-      if (status.playing) {
-        player.pause();
-        return;
-      }
-      if (status.didJustFinish || (status.duration > 0 && status.currentTime >= status.duration)) await player.seekTo(0);
-      player.play();
-    } catch {
-      setError(true);
-    }
-  }
-
-  return (
-    <View style={styles.row}>
-      <Button kind="secondary" icon={status.playing ? 'pause' : 'volume-2'} onPress={toggle}>
-        {t(status.playing ? 'pauseAudio' : 'playAudio')}
-      </Button>
-      {error && <Text style={styles.status}>{t('audioError')}</Text>}
-    </View>
-  );
-}
-
-export function LearnHome({ track, lesson, lessons, offline, completed, onTrack, onDownload, onStart, onCompare, onDictionary }) {
+export function LearnHome({ track, lesson, lessons, offline, completed, guided, onGuided, onTrack, onDownload, onStart, onCompare, onDictionary }) {
   const t = useText();
   const title = lesson.title ?? t(lesson.titleKey);
 
   return (
     <>
-      <View style={screen.hero}>
+      {guided && <View style={screen.guided}>
+        <View style={styles.row}>
+          <View style={screen.guidedIcon}><Icon name="message-circle" color={palette.forest} /></View>
+          <View style={styles.rowText}>
+            <Text style={screen.heroLabel}>{t('guidedTrack')}</Text>
+            <Text accessibilityRole="header" style={screen.guidedTitle}>{t(guided.lesson.titleKey)}</Text>
+          </View>
+        </View>
+        <Text style={screen.heroDetail}>{t(guided.lesson.introKey)}</Text>
+        <Button kind="bright" icon="arrow-right" onPress={onGuided}>{t(guided.label)}</Button>
+      </View>}
+      <Button kind="secondary" icon="search" onPress={onDictionary}>{t('dictionary')}</Button>
+
+      {!guided && <View style={screen.hero}>
         <View pointerEvents="none" style={screen.heroArt}>
           <View style={[screen.halo, screen.haloOuter]} />
           <View style={[screen.halo, screen.haloInner]} />
@@ -62,9 +36,7 @@ export function LearnHome({ track, lesson, lessons, offline, completed, onTrack,
         <Text accessibilityRole="header" style={screen.heroTitle}>{title}</Text>
         <Text style={screen.heroDetail}>{lesson.description ?? t(lesson.introKey)}</Text>
         <Button style={screen.heroButton} kind="bright" icon="arrow-right" onPress={() => onStart(lesson)}>{t(completed.has(lesson.id) ? 'practiceAgain' : 'startLesson')}</Button>
-      </View>
-
-      <Button kind="secondary" icon="search" onPress={onDictionary}>{t('dictionary')}</Button>
+      </View>}
 
       <Heading title={t('yourTrack')} />
       <View style={screen.trackGrid}>
@@ -224,6 +196,9 @@ export function Compare({ onClose }) {
 }
 
 const screen = StyleSheet.create({
+  guided: { backgroundColor: palette.forest, borderRadius: 24, padding: 19, gap: 14 },
+  guidedIcon: { width: 44, height: 44, borderRadius: 13, backgroundColor: palette.lime, alignItems: 'center', justifyContent: 'center' },
+  guidedTitle: { color: '#FFFFFF', fontSize: 25, lineHeight: 30, fontWeight: '800' },
   hero: { minHeight: 218, backgroundColor: palette.forest, borderRadius: 24, padding: 22, gap: 10, overflow: 'hidden' },
   heroLabel: { alignSelf: 'flex-start', color: '#EAEDA6', fontSize: 12, fontWeight: '800', letterSpacing: 0.8 },
   heroTitle: { color: '#FFFDF1', fontSize: 35, lineHeight: 41, letterSpacing: -1.3, fontWeight: '800', maxWidth: '85%' },

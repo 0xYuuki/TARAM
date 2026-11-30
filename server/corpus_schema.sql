@@ -79,6 +79,11 @@ CREATE TABLE IF NOT EXISTS corpus_lessons (
     description TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS guided_lessons (
+    id TEXT PRIMARY KEY,
+    payload TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS corpus_lesson_items (
     lesson_id TEXT NOT NULL REFERENCES corpus_lessons(id),
     position INTEGER NOT NULL,

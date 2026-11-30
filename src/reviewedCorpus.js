@@ -3,6 +3,7 @@ import { readCorpusCache, writeCorpusCache } from './storage';
 import { API_URL } from './sync';
 
 export function cardMeaning(t, card) {
+  if (card.meaningKey) return t(card.meaningKey);
   return card.conceptId ? t(`concept.${card.conceptId}`) : card.meaning;
 }
 

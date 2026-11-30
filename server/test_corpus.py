@@ -1,8 +1,10 @@
 import csv
 import io
+import importlib.util
 import json
 import os
 import unittest
+import wave
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -14,6 +16,8 @@ from .corpus_store import (AUDIO_SCHEMA, import_candidates, initialize_corpus, l
                            save_lesson, set_vocabulary_preview)
 from .db import connect
 from .main import app
+from .pronunciation_api import recording_key, reference_filename
+from .pronunciation_audio import speech_wav
 from .speech import error_counts
 
 
@@ -251,9 +255,10 @@ class CorpusTest(unittest.TestCase):
             audio = self.client.get(path).json()['listening']['audio']
             self.assertEqual(audio['prompt'], lesson['listening']['prompt'])
             self.assertEqual(self.client.get(audio['audioPath']).content, b'fLaC\x01')
-            recorded = self.client.get('/v1/speech/pronunciation', params={'text': ' KUMUSTA ka! '})
+            with patch('server.pronunciation_api.recorded_wav', return_value=b'RIFF-recorded'):
+                recorded = self.client.get('/v1/speech/pronunciation', params={'text': ' KUMUSTA ka! '})
             self.assertEqual(recorded.headers['x-taram-voice'], 'pld-naga')
-            self.assertEqual(recorded.content, b'fLaC\x01')
+            self.assertEqual(recorded.content, b'RIFF-recorded')
             unmatched = self.client.get('/v1/speech/pronunciation', params={'text': 'Kumusta'})
             self.assertEqual(unmatched.status_code, 503)
 
@@ -271,6 +276,35 @@ class CorpusTest(unittest.TestCase):
                 self.assertEqual(response.headers['content-type'], 'audio/wav')
                 self.assertEqual(response.headers['x-taram-voice'], 'facebook/mms-tts-bcl')
                 synthesize.assert_called_once_with(str(self.root.resolve()), 'tubig')
+
+    def test_pronunciation_reads_only_exact_research_shard_references(self):
+        name = reference_filename(recording_key('Ako'))
+        (self.root / name).touch()
+        endpoint = '/v1/speech/pronunciation'
+        with patch.dict(os.environ, {'TARAM_PLD_PRONUNCIATION_DIR': str(self.root), 'TARAM_NONCOMMERCIAL_RESEARCH': '1'}), \
+                patch('server.pronunciation_api.recorded_wav', return_value=b'RIFF-ako') as recording:
+            response = self.client.get(endpoint, params={'text': ' AKO! '})
+            self.assertEqual(response.content, b'RIFF-ako')
+            self.assertEqual(response.headers['x-taram-voice'], 'pld-bcl')
+            self.assertEqual(self.client.get(endpoint, params={'text': 'ako si Maya'}).status_code, 503)
+            self.assertEqual(recording.call_count, 1)
+
+    @unittest.skipUnless(importlib.util.find_spec('numpy'), 'Speech dependencies are optional')
+    def test_clear_speech_boosts_quiet_clips_without_clipping(self):
+        import numpy as np
+
+        rate = 16000
+        quiet = 0.02 * np.sin(2 * np.pi * 200 * np.arange(rate // 2) / rate)
+        source = np.pad(quiet, (rate, rate))
+        with wave.open(io.BytesIO(speech_wav(source, rate))) as audio:
+            samples = np.frombuffer(audio.readframes(audio.getnframes()), dtype='<i2') / 32768
+            self.assertEqual(audio.getframerate(), rate)
+            self.assertGreater(len(samples), len(quiet))
+            self.assertLess(len(samples), rate)
+            self.assertGreater(np.max(np.abs(samples)), 0.10)
+            self.assertLess(np.max(np.abs(samples)), 0.89)
+        with self.assertRaises(ValueError):
+            speech_wav(np.zeros(rate), rate)
 
 
 if __name__ == '__main__':

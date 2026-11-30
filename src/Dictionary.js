@@ -5,7 +5,7 @@ import { useText } from './languageContext';
 import { requestCorpus } from './reviewedCorpus';
 import { API_URL } from './sync';
 import { Button, Heading, IconButton, palette, styles } from './ui';
-import { WordAudio } from './WordAudio';
+import { PronunciationSpeed, WordAudio } from './WordAudio';
 
 export function SourceLinks({ sources }) {
   return sources.map(source => (
@@ -61,6 +61,7 @@ export function Dictionary({ track, onClose }) {
       </View>}
       {preview && <Text style={styles.body}>{t('dictionaryPreviewNotice')}</Text>}
       <Text style={styles.caption}>{t('wordAudioNote')}</Text>
+      <PronunciationSpeed />
       <TextInput value={input} onChangeText={setInput} accessibilityLabel={t('dictionaryQuery')}
         maxLength={160} placeholder={t('dictionaryQuery')} placeholderTextColor={palette.muted}
         returnKeyType="search" onSubmitEditing={submit} style={screen.input} />

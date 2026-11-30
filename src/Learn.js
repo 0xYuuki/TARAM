@@ -5,7 +5,7 @@ import { SourceLinks } from './Dictionary';
 import { useText } from './languageContext';
 import { cardMeaning } from './reviewedCorpus';
 import { Button, Heading, Icon, IconButton, palette, styles } from './ui';
-import { WordAudio } from './WordAudio';
+import { PronunciationSpeed, WordAudio } from './WordAudio';
 
 export function LearnHome({ track, lesson, lessons, offline, completed, guided, onGuided, onTrack, onDownload, onStart, onCompare, onDictionary }) {
   const t = useText();
@@ -131,6 +131,7 @@ export function Lesson({ lesson, onClose, onComplete }) {
         </View>
       </View>
       {lesson.prototype && <Text style={styles.caption}>{t('importedPrototype')}</Text>}
+      <PronunciationSpeed />
       <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: lesson.cards.length, now: step + 1 }} style={screen.bar}>
         <View style={[screen.barFill, { width: `${(step + 1) / lesson.cards.length * 100}%` }]} />
       </View>

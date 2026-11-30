@@ -12,7 +12,7 @@ import { getTutorProfile } from './tutorProfiles';
 import { TutorAvatar, TutorPicker } from './TutorIdentity';
 import { usePracticeRecording, useSpeechAvailable } from './usePracticeRecording';
 import { Button, Heading, Icon, palette, styles } from './ui';
-import { WordAudio } from './WordAudio';
+import { PronunciationSpeed, WordAudio } from './WordAudio';
 
 const tutor = createTutor(CORPUS, { includeDrafts: true });
 const prompts = ['promptMorning', 'promptExcuse', 'promptMarket'];
@@ -252,7 +252,7 @@ function Listening() {
       <Text style={styles.caption}>{t('importedPrototype')}</Text>
       {clip && <>
         <Text style={styles.body}>{clip.prompt}</Text>
-        <ReferenceAudio key={clip.id} uri={`${API_URL}${clip.audioPath}`} stream />
+        <ReferenceAudio key={clip.id} uri={`${API_URL}${clip.audioPath}?clarity=1`} stream />
         <SourceLinks sources={clip.sources} />
       </>}
       {!clip && <Text style={styles.caption}>{t(result.offset === offset ? 'audioError' : 'loading')}</Text>}
@@ -270,6 +270,7 @@ export function Practice({ track, card, due, tutorId, onTutorChange, onReview })
   return (
     <>
       <Heading title={t('practice')} detail={t('practiceIntro')} />
+      <PronunciationSpeed />
       <Review cards={due} onReview={onReview} />
       <Tutor key={track.id} track={track} tutorId={tutorId} onTutorChange={onTutorChange} />
       <Listening />

@@ -1,6 +1,6 @@
 import { createAudioPlayer } from 'expo-audio';
 
-export function playPronunciation(uri, { playing, ended, failed }) {
+export function playPronunciation(uri, rate, { playing, ended, failed }) {
   const player = createAudioPlayer(uri);
   const subscription = player.addListener('playbackStatusUpdate', state => {
     if (state.error) failed();
@@ -8,6 +8,8 @@ export function playPronunciation(uri, { playing, ended, failed }) {
     else if (state.playing && state.isLoaded && !state.isBuffering) playing();
   });
   try {
+    player.shouldCorrectPitch = true;
+    player.setPlaybackRate(rate);
     player.play();
   } catch (error) {
     subscription.remove();

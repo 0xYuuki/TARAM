@@ -2,10 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { useText } from './languageContext';
 import { Button, styles } from './ui';
+import { usePronunciationRate } from './WordAudio';
 
 export function ReferenceAudio({ uri, onPlayingChange }) {
   const t = useText();
   const media = useRef(null);
+  const rate = usePronunciationRate();
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState(false);
 
@@ -13,6 +15,15 @@ export function ReferenceAudio({ uri, onPlayingChange }) {
     const audio = media.current;
     return () => audio?.pause();
   }, [uri]);
+
+  useEffect(() => {
+    const audio = media.current;
+    if (audio) {
+      audio.preservesPitch = true;
+      audio.defaultPlaybackRate = rate;
+      audio.playbackRate = rate;
+    }
+  }, [rate, uri]);
 
   useEffect(() => {
     onPlayingChange?.(playing);

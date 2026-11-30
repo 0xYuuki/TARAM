@@ -3,13 +3,22 @@ import { Text, View } from 'react-native';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useText } from './languageContext';
 import { Button, styles } from './ui';
+import { usePronunciationRate } from './WordAudio';
 
 export function ReferenceAudio({ uri, onPlayingChange, stream = false }) {
   const t = useText();
   const player = useAudioPlayer(uri, { downloadFirst: !stream });
   const status = useAudioPlayerStatus(player);
+  const rate = usePronunciationRate();
   const [error, setError] = useState(false);
   const playing = Boolean(uri && status.playing);
+
+  useEffect(() => {
+    if (uri && status.isLoaded) {
+      player.shouldCorrectPitch = true;
+      player.setPlaybackRate(rate);
+    }
+  }, [player, rate, status.isLoaded, uri]);
 
   useEffect(() => {
     onPlayingChange?.(playing);

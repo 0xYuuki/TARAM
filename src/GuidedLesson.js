@@ -11,7 +11,7 @@ import { TutorAvatar, TutorPicker } from './TutorIdentity';
 import { getTutorProfile } from './tutorProfiles';
 import { Button, Heading, IconButton, palette, styles } from './ui';
 import { usePracticeRecording, useSpeechAvailable } from './usePracticeRecording';
-import { WordAudio } from './WordAudio';
+import { PronunciationSpeed, WordAudio } from './WordAudio';
 
 const lesson = NAGA_MEETING;
 
@@ -47,7 +47,7 @@ function ListeningQuestion({ state, onChange }) {
       <View style={styles.card}>
         <Heading title={t('guidedListening')} detail={t(listening.questionKey)} />
         {clip && <>
-          <ReferenceAudio uri={`${API_URL}${clip.audioPath}`} stream />
+          <ReferenceAudio uri={`${API_URL}${clip.audioPath}?clarity=1`} stream />
           <SourceLinks sources={clip.sources} />
         </>}
         {clip === undefined && !showText && <Text style={styles.caption}>{t('loadingAudio')}</Text>}
@@ -209,6 +209,7 @@ export function GuidedLesson({ state, tutorId, onTutorChange, onClose, onChange,
       <View style={screen.progress} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: total, now: step }}>
         <View style={[screen.filled, { width: `${step * 100 / total}%` }]} />
       </View>
+      <PronunciationSpeed />
       {state.phase === 'study' && <>
         <StudyCard key={card.id} card={card} />
         <Button onPress={() => onChange(state.step + 1 === count

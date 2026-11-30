@@ -9,7 +9,9 @@ const Context = createContext(null);
 
 export function WordAudioProvider({ children }) {
   const [status, setStatus] = useState(null);
+  const [slow, setSlow] = useState(false);
   const current = useRef(null);
+  const rate = slow ? 0.78 : 1;
 
   const release = useCallback(id => {
     const playback = current.current;
@@ -40,7 +42,7 @@ export function WordAudioProvider({ children }) {
     };
     playback.timeout = setTimeout(failed, 20000);
     try {
-      const stop = playPronunciation(url, {
+      const stop = playPronunciation(url, rate, {
         playing() {
           if (current.current !== playback) return;
           clearTimeout(playback.timeout);
@@ -54,11 +56,33 @@ export function WordAudioProvider({ children }) {
     } catch {
       failed();
     }
+  }, [rate, release]);
+
+  const toggleSpeed = useCallback(() => {
+    release();
+    setSlow(previous => !previous);
   }, [release]);
 
   useEffect(() => () => release(), [release]);
-  const controls = useMemo(() => ({ status, toggle, release }), [status, toggle, release]);
+  const controls = useMemo(() => ({ status, toggle, release, rate, toggleSpeed }), [status, toggle, release, rate, toggleSpeed]);
   return <Context.Provider value={controls}>{children}</Context.Provider>;
+}
+
+export function usePronunciationRate() {
+  return useContext(Context)?.rate ?? 1;
+}
+
+export function PronunciationSpeed() {
+  const t = useText();
+  const { rate, toggleSpeed } = useContext(Context);
+  const slow = rate < 1;
+  return <Pressable accessibilityRole="switch" accessibilityLabel={t('slowPronunciation')} aria-checked={slow}
+    accessibilityState={{ checked: slow }} onPress={toggleSpeed}
+    style={({ pressed }) => [screen.speed, slow && styles.selected, pressed && styles.pressed]}>
+    <Icon name="clock" size={16} color={palette.green} />
+    <Text style={styles.strong}>{t('slowPronunciation')}</Text>
+    <Text style={styles.caption}>{t(slow ? 'speedOn' : 'speedOff')}</Text>
+  </Pressable>;
 }
 
 export function WordAudio({ text, uri, onPlayingChange, disabled = false }) {
@@ -97,4 +121,6 @@ export function WordAudio({ text, uri, onPlayingChange, disabled = false }) {
 const screen = StyleSheet.create({
   control: { alignSelf: 'flex-end' },
   message: { color: palette.rust, width: 100, alignSelf: 'flex-end', textAlign: 'right', fontSize: 12, marginTop: 4 },
+  speed: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44,
+    paddingHorizontal: 12, borderRadius: 13, borderColor: palette.line, borderWidth: 1, backgroundColor: palette.surface },
 });

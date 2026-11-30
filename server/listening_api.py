@@ -3,12 +3,13 @@ import os
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 
 from .corpus_ingest import PLD_EXPORT_AUDIO, PLD_EXPORT_REVISION, SOURCES
 from .corpus_store import ID, source_result, vocabulary_preview_enabled
 from .db import connect, query
+from .pronunciation_audio import recorded_wav
 
 
 router = APIRouter(prefix='/v1/corpus/listening', tags=['prototype listening'])
@@ -54,7 +55,7 @@ def listening(offset: Annotated[int, Query(ge=0, le=10_000)] = 0):
 
 
 @router.get('/{clip_id}')
-def audio(clip_id: str):
+def audio(clip_id: str, clarity: bool = False):
     root = clips_folder()
     if root and ID.fullmatch(clip_id):
         with connect() as (db, mark):
@@ -62,5 +63,13 @@ def audio(clip_id: str):
                 row = query(db, mark, f'SELECT c.content {RECORDS} AND c.id = ?', (PLD_EXPORT_REVISION, clip_id)).fetchone()
                 path = clip_file(root, json.loads(row[0])) if row else None
                 if path:
-                    return FileResponse(path, media_type='audio/flac', headers={'Cache-Control': 'no-store'})
+                    headers = {'Cache-Control': 'no-store'}
+                    if clarity:
+                        try:
+                            content = recorded_wav(path, path.stat().st_mtime_ns)
+                        except (ImportError, OSError, RuntimeError, ValueError):
+                            pass
+                        else:
+                            return Response(content, media_type='audio/wav', headers=headers)
+                    return FileResponse(path, media_type='audio/flac', headers=headers)
     raise HTTPException(status_code=404, detail='Recording unavailable')

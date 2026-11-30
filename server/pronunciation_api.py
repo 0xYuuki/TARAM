@@ -1,19 +1,18 @@
-import io
+import hashlib
 import logging
 import os
 import re
 import unicodedata
-import wave
 from functools import lru_cache
 from pathlib import Path
 from threading import BoundedSemaphore
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Response
-from fastapi.responses import FileResponse
 
 from .db import connect
 from .listening_api import available_recordings, clip_file, clips_folder
+from .pronunciation_audio import recorded_wav, speech_wav
 
 
 router = APIRouter(prefix='/v1/speech', tags=['pronunciation playback'])
@@ -23,7 +22,12 @@ inference = BoundedSemaphore(1)
 
 
 def recording_key(text):
-    return tuple(re.findall(r"[^\W_]+(?:['’-][^\W_]+)*", unicodedata.normalize('NFC', text).casefold()))
+    canonical = unicodedata.normalize('NFC', text).casefold().replace('’', "'")
+    return tuple(re.findall(r"[^\W_]+(?:['-][^\W_]+)*", canonical))
+
+
+def reference_filename(key):
+    return hashlib.sha256(' '.join(key).encode('utf-8')).hexdigest() + '.flac'
 
 
 def synthesis_text(text):
@@ -42,6 +46,7 @@ def load_voice(folder):
     torch.set_num_threads(min(4, os.cpu_count() or 1))
     tokenizer = AutoTokenizer.from_pretrained(folder, local_files_only=True, trust_remote_code=False)
     model = VitsModel.from_pretrained(folder, local_files_only=True, use_safetensors=True, trust_remote_code=False)
+    model.noise_scale_duration = 0.25
     return tokenizer, model.eval()
 
 
@@ -51,16 +56,25 @@ def synthesize(folder, text):
 
     tokenizer, model = load_voice(folder)
     with torch.inference_mode():
-        waveform = model(**tokenizer(text, return_tensors='pt')).waveform[0]
-    rate = model.config.sampling_rate
-    if not 0 < len(waveform) <= rate * 40 or not torch.isfinite(waveform).all():
-        raise ValueError('Invalid synthesized waveform')
-    samples = (waveform.clamp(-1, 1) * 32767).to(torch.int16).cpu().numpy().astype('<i2', copy=False)
-    output = io.BytesIO()
-    with wave.open(output, 'wb') as wav:
-        wav.setparams((1, 2, rate, 0, 'NONE', 'not compressed'))
-        wav.writeframes(samples.tobytes())
-    return output.getvalue()
+        waveform = model(**tokenizer(text, return_tensors='pt'), speaking_rate=0.92).waveform[0]
+    return speech_wav(waveform.cpu().numpy(), model.config.sampling_rate)
+
+
+def pld_recordings(target):
+    if os.getenv('TARAM_NONCOMMERCIAL_RESEARCH') != '1':
+        return
+    if root := clips_folder():
+        with connect() as (db, mark):
+            for _, item in available_recordings(db, mark):
+                if recording_key(item['reference_text']) == target:
+                    path = clip_file(root, item)
+                    if path:
+                        yield path, 'pld-naga'
+    if directory := os.getenv('TARAM_PLD_PRONUNCIATION_DIR'):
+        root = Path(directory).resolve()
+        path = (root / reference_filename(target)).resolve()
+        if path.is_relative_to(root) and path.is_file():
+            yield path, 'pld-bcl'
 
 
 @router.get('/pronunciation')
@@ -72,13 +86,12 @@ def pronunciation(text: Annotated[str, Query(min_length=1, max_length=200)]):
         raise HTTPException(status_code=422, detail='Provide a Bikol word or phrase')
 
     headers = {'Cache-Control': 'no-store'}
-    if root := clips_folder():
-        with connect() as (db, mark):
-            for _, item in available_recordings(db, mark):
-                if recording_key(item['reference_text']) == target:
-                    path = clip_file(root, item)
-                    if path:
-                        return FileResponse(path, media_type='audio/flac', headers={**headers, 'X-Taram-Voice': 'pld-naga'})
+    for path, voice in pld_recordings(target):
+        try:
+            audio = recorded_wav(path, path.stat().st_mtime_ns)
+        except (ImportError, ValueError, RuntimeError, OSError):
+            continue
+        return Response(audio, media_type='audio/wav', headers={**headers, 'X-Taram-Voice': voice})
 
     folder = os.getenv('TARAM_TTS_MODEL_DIR')
     if os.getenv('TARAM_NONCOMMERCIAL_RESEARCH') != '1' or not folder or not (Path(folder) / 'model.safetensors').is_file():

@@ -99,7 +99,7 @@ Set `EXPO_PUBLIC_API_URL` in the app's `.env` file or its build environment. Res
 | `POST /v1/corpus/tutor` | JSON `track` and `message`. Returns a cited answer, clarification, dataset excerpt, or `unsupported`. |
 | `GET /v1/corpus/tutor/example` | Returns a demonstration prompt when the noncommercial prototype and its source data are available. |
 | `GET /v1/corpus/listening` | `offset`. Returns one local Naga research clip, its prompt and attribution, and the clip count when configured. |
-| `GET /v1/corpus/listening/{clip_id}` | Serves a configured local PLD FLAC to the prototype with no speaker metadata. |
+| `GET /v1/corpus/listening/{clip_id}` | Serves a local PLD recording with no speaker metadata. Use `clarity=1` for a level-normalized WAV. |
 | `GET /v1/speech/status` | Reports whether a local checkpoint and dependencies are configured. |
 | `GET /v1/speech/pronunciation` | Takes `text` and returns an exact-match Naga recording or a synthesized Central Bikol WAV. `X-Taram-Voice` identifies the source. |
 | `POST /v1/speech/transcribe` | Binary audio body, up to 6 MiB and 30 seconds. Returns a Bikol transcript, model ID, and task. |
@@ -116,7 +116,17 @@ $env:TARAM_PLD_AUDIO_DIR = 'local-data/downloads/audio'
 $env:TARAM_TTS_MODEL_DIR = 'models/mms-tts-bcl'
 ```
 
-Start FastAPI with these settings and connect the app through `EXPO_PUBLIC_API_URL`. The speaker buttons in the Dictionary, lessons, quizzes, review, and tutor play the displayed Bikol expression. **Listen to each word** in the guided unit lets learners play the words in a phrase one at a time. The API uses a matching local Naga recording first and the [Meta MMS Central Bikol voice](https://huggingface.co/facebook/mms-tts-bcl) under CC BY-NC 4.0 for other expressions. Both Haliya and Bulan use this reference audio. Synthetic examples may differ from a local speaker's stress or intonation. The voice provides a listening example. Pronunciation scoring remains outside this feature. The model and recordings stay outside Git.
+Start FastAPI with these settings and connect the app through `EXPO_PUBLIC_API_URL`. The speaker buttons in the Dictionary, lessons, quizzes, review, and tutor play the displayed Bikol expression. **Listen to each word** in the guided unit lets learners play the words in a phrase one at a time. **Slow audio** plays words and listening examples at 78% speed while preserving pitch. The word-audio endpoint trims long quiet edges, leaves short pauses, and normalizes levels with a peak limit.
+
+The API looks for exact recordings in the local Naga export first, then an optional collection of isolated Central Bikol words extracted from a local PLD Parquet shard. The extraction skips name and place lists to avoid same-spelling matches with different stress. Prepare that collection after importing SMOL and installing `server/requirements-data.txt`.
+
+```powershell
+$env:TARAM_SQLITE_PATH = 'local-data/corpus.sqlite3'
+python -m server.prepare_pronunciation local-data/pld/test-00022-of-00023.parquet local-data/pld/pronunciation
+$env:TARAM_PLD_PRONUNCIATION_DIR = 'local-data/pld/pronunciation'
+```
+
+The [Meta MMS Central Bikol voice](https://huggingface.co/facebook/mms-tts-bcl) under CC BY-NC 4.0 supplies other expressions at a slightly slower pace and with less variation in syllable timing. Both Haliya and Bulan use the same examples. Synthetic examples may differ from a local speaker's stress or intonation. The model and recordings stay outside Git.
 
 ## Enable and evaluate Whisper
 

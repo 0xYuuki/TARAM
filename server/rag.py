@@ -4,18 +4,21 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 from .corpus_ingest import normalize, tokens
-from .corpus_store import PUBLIC_TRANSLATION, TRANSLATION_FIELDS, escaped_contains, source_result, translation_result
+from .corpus_store import (PUBLIC_TRANSLATION, TRANSLATION_FIELDS, escaped_contains, prototype_vocabulary, source_result,
+                           translation_result)
 from .db import query
+from .prototype import prototype_knowledge
 
 
 STOP_WORDS = set('a an and are at do for how i in is it of or please say the to what with you your ang ano ay ba din ito mo na ng sa an asin kan nin pano po tabi'.split())
+TRANSLATION_WORDS = STOP_WORDS | set('bikol bicolano central sentral english mean means meaning translate translation kahulugan tataramon'.split())
 
 
 def contains(query_terms, phrase):
     return any(query_terms[i:i + len(phrase)] == phrase for i in range(len(query_terms) - len(phrase) + 1))
 
 
-def vocabulary_score(query_terms, expression, meaning):
+def vocabulary_score(query_terms, expression, meaning, *, prototype=False):
     scores = []
     for text in (expression, meaning):
         phrase = tokens(text)
@@ -23,7 +26,9 @@ def vocabulary_score(query_terms, expression, meaning):
             continue
         if phrase == query_terms:
             scores.append(120 + min(len(phrase), 15))
-        elif contains(query_terms, phrase):
+        elif contains(query_terms, phrase) and (not prototype or (
+                any(word not in STOP_WORDS and len(word) > 1 for word in phrase)
+                and set(query_terms) - set(phrase) <= TRANSLATION_WORDS)):
             scores.append(80 + min(len(phrase), 15) * 3)
     return max(scores, default=0)
 
@@ -75,11 +80,26 @@ def retrieve_knowledge(db, mark, track, terms):
             for _, row in ranked[:4]]
 
 
-def retrieve(db, mark, message, track, research=False):
+def retrieve(db, mark, message, track, research=False, prototype=False):
+    if prototype and research:
+        example = prototype_knowledge(db, mark, message)
+        if example:
+            return example
     terms = retrieval_terms(message)
     vocabulary = retrieve_vocabulary(db, mark, message, track, terms)
     if vocabulary:
         return {'kind': 'vocabulary', 'entries': vocabulary}
+    if prototype:
+        query_terms = tokens(message)
+        ranked = []
+        for entry in prototype_vocabulary(db, mark):
+            score = vocabulary_score(query_terms, entry['expression'], entry['meaning'], prototype=True)
+            if score:
+                ranked.append((score, entry))
+        if ranked:
+            ranked.sort(key=lambda item: (-item[0], item[1]['id']))
+            best = ranked[0][0]
+            return {'kind': 'vocabulary', 'entries': [entry for score, entry in ranked if score == best][:4]}
     if research:
         evidence = retrieve_knowledge(db, mark, track, terms)
         if evidence:
@@ -118,7 +138,7 @@ def generate(message, result):
         if len(entries) > 1:
             return {'kind': 'clarify', 'choices': entries}
         return {'kind': 'answer', 'entry': entries[0]}
-    if result['kind'] == 'knowledge':
+    if result['kind'] == 'knowledge' and 'entries' in result:
         evidence = choose_evidence(message, result['entries'])
         return {'kind': 'knowledge', 'answer': evidence['answer'], 'sources': evidence['sources']}
     return result

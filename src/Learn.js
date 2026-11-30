@@ -7,9 +7,9 @@ import { useText } from './languageContext';
 import { cardMeaning } from './reviewedCorpus';
 import { Button, Heading, Icon, IconButton, palette, styles } from './ui';
 
-export function ReferenceAudio({ uri, onPlayingChange }) {
+export function ReferenceAudio({ uri, onPlayingChange, stream = false }) {
   const t = useText();
-  const player = useAudioPlayer(uri, { downloadFirst: true });
+  const player = useAudioPlayer(uri, { downloadFirst: !stream });
   const status = useAudioPlayerStatus(player);
   const [error, setError] = useState(false);
   const playing = Boolean(uri && status.playing);
@@ -93,6 +93,7 @@ export function LearnHome({ track, lesson, lessons, offline, completed, onTrack,
               <View style={styles.rowText}>
                 <Text style={styles.strong}>{itemTitle}</Text>
                 <Text style={styles.caption}>{t('expressions', { count: item.cards.length })}{completed.has(item.id) ? ` · ${t('completed')}` : ''}</Text>
+                {item.prototype && <Text style={styles.caption}>{t('importedPrototype')}</Text>}
               </View>
             </Pressable>
             {item.cached !== false && <IconButton icon={saved ? 'check' : 'download'} label={t(saved ? 'savedOffline' : 'saveOffline', { lesson: itemTitle })}
@@ -157,6 +158,7 @@ export function Lesson({ lesson, onClose, onComplete }) {
           <Text style={styles.caption}>{t('stepOfTotal', { step: step + 1, total: lesson.cards.length })}</Text>
         </View>
       </View>
+      {lesson.prototype && <Text style={styles.caption}>{t('importedPrototype')}</Text>}
       <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: lesson.cards.length, now: step + 1 }} style={screen.bar}>
         <View style={[screen.barFill, { width: `${(step + 1) / lesson.cards.length * 100}%` }]} />
       </View>

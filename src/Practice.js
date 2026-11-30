@@ -30,9 +30,18 @@ function Tutor({ track, tutorId, onTutorChange }) {
   const [answer, setAnswer] = useState(null);
   const [speaking, setSpeaking] = useState(false);
   const [pending, setPending] = useState(false);
+  const [example, setExample] = useState(null);
   const requestVersion = useRef(0);
 
   useEffect(() => () => { requestVersion.current += 1; }, []);
+  useEffect(() => {
+    if (!API_URL) return;
+    let active = true;
+    requestCorpus('/v1/corpus/tutor/example').then(({ prompt }) => {
+      if (active && typeof prompt === 'string') setExample(prompt);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   async function submit(value = query) {
     if (!value.trim()) return;
@@ -104,23 +113,27 @@ function Tutor({ track, tutorId, onTutorChange }) {
         {prompts.map(prompt => <Pressable key={prompt} accessibilityRole="button" onPress={() => submit(t(prompt))} style={screen.chip}>
           <Text style={styles.caption}>{t(prompt)}</Text>
         </Pressable>)}
+        {example && <Pressable accessibilityRole="button" onPress={() => submit(example)} style={screen.chip}>
+          <Text style={styles.caption}>{t('tutorWritingExample')}</Text>
+        </Pressable>}
       </View>
       {pending && <Text accessibilityLiveRegion="polite" style={styles.caption}>{t('dictionaryLoading')}</Text>}
       {answer && <View style={screen.result} accessibilityLiveRegion="polite">
         {answer.kind === 'reviewed' && <>
-          <Text style={styles.eyebrow}>{t('reviewedCorpus')}</Text>
+          <Text style={styles.eyebrow}>{t(answer.entry.validationStatus === 'pending' ? 'importedPrototype' : 'reviewedCorpus')}</Text>
           <Text style={screen.phrase}>{answer.entry.expression}</Text>
           <Text style={styles.body}>{answer.entry.meaning}</Text>
           <SourceLinks sources={answer.entry.sources} />
         </>}
         {answer.kind === 'reviewedChoices' && <>
           <Text style={styles.strong}>{t('clarify')}</Text>
+          {answer.choices.some(entry => entry.validationStatus === 'pending') && <Text style={styles.caption}>{t('importedPrototype')}</Text>}
           {answer.choices.map(entry => <Button key={entry.id} kind="secondary" onPress={() => setAnswer({ kind: 'reviewed', entry })}>
             {`${entry.expression} · ${entry.meaning}`}
           </Button>)}
         </>}
         {answer.kind === 'knowledge' && <>
-          <Text style={styles.eyebrow}>{t('reviewedCorpus')}</Text>
+          <Text style={styles.eyebrow}>{t(answer.prototype ? 'importedPrototype' : 'reviewedCorpus')}</Text>
           <Text style={styles.body}>{answer.answer}</Text>
           <SourceLinks sources={answer.sources} />
         </>}
@@ -297,6 +310,7 @@ function Review({ cards, onReview }) {
       <View style={styles.row}><Icon name="repeat" color={palette.green} /><Text style={styles.strong}>{t('wordReview')}</Text></View>
       {card ? <>
         <Text style={styles.body}>{t('reviewsDue', { count: cards.length, meaning: cardMeaning(t, card) })}</Text>
+        {card.validationStatus === 'pending' && <Text style={styles.caption}>{t('importedPrototype')}</Text>}
         {revealed ? <>
           <Text style={screen.phrase}>{card.expression}</Text>
           <View style={screen.chips}>
@@ -309,6 +323,40 @@ function Review({ cards, onReview }) {
   );
 }
 
+function Listening() {
+  const t = useText();
+  const [offset, setOffset] = useState(0);
+  const [result, setResult] = useState(null);
+
+  useEffect(() => {
+    if (!API_URL) return;
+    let active = true;
+    requestCorpus(`/v1/corpus/listening?offset=${offset}`).then(data => {
+      if (active) setResult({ ...data, offset });
+    }).catch(() => { if (active) setResult({ offset, error: true }); });
+    return () => { active = false; };
+  }, [offset]);
+
+  if (!result || (!result.clip && offset === 0)) return null;
+  const clip = result.offset === offset ? result.clip : null;
+  return (
+    <View style={styles.card}>
+      <Heading title={t('listeningPractice')} detail={t('listeningPrompt')} />
+      <Text style={styles.caption}>{t('importedPrototype')}</Text>
+      {clip && <>
+        <Text style={styles.body}>{clip.prompt}</Text>
+        <ReferenceAudio key={clip.id} uri={`${API_URL}${clip.audioPath}`} stream />
+        <SourceLinks sources={clip.sources} />
+      </>}
+      {!clip && <Text style={styles.caption}>{t(result.offset === offset ? 'audioError' : 'loading')}</Text>}
+      <View style={screen.chips}>
+        <Button kind="secondary" disabled={offset === 0} onPress={() => setOffset(offset - 1)}>{t('listeningPrevious')}</Button>
+        <Button kind="secondary" disabled={!clip || offset + 1 >= result.total} onPress={() => setOffset(offset + 1)}>{t('listeningNext')}</Button>
+      </View>
+    </View>
+  );
+}
+
 export function Practice({ track, card, due, tutorId, onTutorChange, onReview }) {
   const t = useText();
 
@@ -317,6 +365,7 @@ export function Practice({ track, card, due, tutorId, onTutorChange, onReview })
       <Heading title={t('practice')} detail={t('practiceIntro')} />
       <Review cards={due} onReview={onReview} />
       <Tutor key={track.id} track={track} tutorId={tutorId} onTutorChange={onTutorChange} />
+      <Listening />
       <Pronunciation key={card.id} card={card} />
     </>
   );

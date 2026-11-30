@@ -13,6 +13,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validato
 from .db import connect
 from .corpus_api import router as corpus_router
 from .corpus_store import initialize_corpus
+from .listening_api import router as listening_router
 from .speech_api import router as speech_router
 
 
@@ -63,6 +64,7 @@ async def initialize(_app):
 
 app = FastAPI(title="Taram API", lifespan=initialize)
 app.include_router(corpus_router)
+app.include_router(listening_router)
 app.include_router(speech_router)
 origins = [origin.strip() for origin in os.getenv("TARAM_CORS_ORIGINS", "").split(",") if origin.strip()]
 if origins:

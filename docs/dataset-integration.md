@@ -5,7 +5,7 @@
 1. Inspect the local Hugging Face snapshots before writing adapters. Preserve the Expo UI, device storage, offline starter lessons, progress IDs, and FastAPI sync endpoint.
 2. Normalize source rows into a private, versioned candidate manifest. Import them into the existing SQLite or PostgreSQL database. A language expert reviews candidates individually and can assign a locality only when the reviewed evidence supports it.
 3. Publish approved, eligible vocabulary and assemble lessons from approved entries. Feed the reviewed dictionary and its review cards to the existing app without replacing the offline starter content.
-4. Retrieve approved vocabulary and research knowledge for the tutor. Return cited responses and a fallback when the corpus cannot answer a question.
+4. Retrieve vocabulary and research knowledge for the tutor. Return cited responses with a prototype label when using an imported draft.
 5. Inspect the PLD Parquet schema and evaluate the Whisper checkpoint on held-out audio where available. Keep speech-to-text separate from evaluating how a learner pronounces a word.
 
 ## Sources and boundaries
@@ -13,10 +13,10 @@
 | Source inspected | Schema | How TARAM uses it |
 | --- | --- | --- |
 | [Google SMOL](https://huggingface.co/datasets/google/smol) `gatitos/en_bik.jsonl`, snapshot `fdaff3a1a019f89fa30a562a85d7c1d3e9150444` | 3,993 rows. `src`, `trgs[]`, `sl`, `tl`, `is_source_orig`. The card maps this particular `bik` subset to ISO `bcl`. | CC BY 4.0. English glosses and Central Bikol forms become vocabulary candidates. Each alternative gets its own provenance. No municipality is inferred from the subset. |
-| [Bicolano Alpaca](https://huggingface.co/datasets/PLTAT/alpaca_bicolano), snapshot `5081ca91df056b79df257e7dbe1aab0d280356ff` | 51,760 rows. `instruction`, `input`, `output`. No row-level language, review, or dialect fields. | CC BY-NC 4.0. Conservative Bikol-marker screening produces research knowledge candidates. Expert review is required for language, instructional suitability, and factual grounding. Research knowledge is disabled on public tutor endpoints by default. |
-| [PLD](https://huggingface.co/datasets/sapinsapin/pld), snapshot `3c6d9719da8ebc977eec1650c418d42fb759327c` | Inspected `test-00022-of-00023.parquet` with 428 rows. It contains `language`, `corpus_language`, `sentence`, `text_is_prompt`, `speech_type`, `duration`, and `audio` with bytes and a path, as well as speaker and session fields. | UP-DSP research terms. Require `language=bcl` and a usable reference field. Read prompts serve as weak references. The import retains the reference text, duration, and speech type. Speaker details, recording paths, and audio bytes are omitted. |
+| [Bicolano Alpaca](https://huggingface.co/datasets/PLTAT/alpaca_bicolano), snapshot `5081ca91df056b79df257e7dbe1aab0d280356ff` | 51,760 rows. `instruction`, `input`, `output`. No row-level language, review, or dialect fields. | CC BY-NC 4.0. Conservative Bikol-marker screening produces research knowledge candidates. In the noncommercial prototype, the tutor can show a cited example when a prompt matches a standalone dataset instruction. |
+| [PLD](https://huggingface.co/datasets/sapinsapin/pld), snapshot `3c6d9719da8ebc977eec1650c418d42fb759327c` | Inspected `test-00022-of-00023.parquet` with 428 rows. It contains `language`, `corpus_language`, `sentence`, `text_is_prompt`, `speech_type`, `duration`, and `audio` with bytes and a path, as well as speaker and session fields. | UP-DSP research terms. Require `language=bcl` and a usable reference field. Read prompts serve as weak references. Speaker details and original paths are omitted. The local Naga export provides listening examples for research mode. |
 
-All raw files, prepared manifests, speaker data, databases, and model weights stay outside version control. The app distributes source attribution alongside released records. Published outputs come from reviewed records and use source permissions appropriate to their intended deployment.
+All raw files, prepared manifests, speaker data, databases, and model weights stay outside version control. The app displays source attribution alongside imported and reviewed records. The local capstone prototype can use pending records with prototype labeling.
 
 ## Prepare and stage data
 
@@ -57,14 +57,18 @@ python -m server.corpus_cli import local-data/downloads/pld-export.jsonl
 
 The local SMOL and Alpaca exports matched the candidates already staged from the source snapshots. The Naga export added 100 verified FLAC recordings and their metadata. Together with the 86 test-shard metadata records, the local database has 186 PLD candidates. The Naga clips came from the training split. Use a held-out or independent reviewed set to evaluate speech recognition.
 
-### Enable the local Dictionary preview
+### Enable imported content in the local prototype
 
 ```powershell
 $env:TARAM_SQLITE_PATH = 'local-data/corpus.sqlite3'
 python -m server.corpus_cli vocabulary-preview enable
+$env:TARAM_NONCOMMERCIAL_RESEARCH = '1'
+$env:TARAM_PLD_AUDIO_DIR = 'local-data/downloads/audio'
 ```
 
-This project-level decision lets the Dictionary show the pending, CC BY 4.0 SMOL entries under **Imported words**, with source links. It records the authorized snapshot in the selected database and leaves individual review decisions untouched. Learners can switch to **Reviewed words** to see verified entries for their selected track. Rejected entries are removed from the preview. Lessons and tutor responses still use approved material. Use `vocabulary-preview status` to check the setting and `vocabulary-preview disable` to remove it before sharing that database with a deployment that should serve reviewed content only.
+Run FastAPI in the same shell, so it receives the research settings. **Learn → Dictionary → Imported words** shows the pending SMOL vocabulary with source links. **Learn** also has three imported lessons with flashcards and quizzes. **Practice** uses SMOL for vocabulary questions, offers **Try a Bikol writing example** to retrieve a cited Alpaca passage, and plays PLD clips under **Bikol listening practice**. Alpaca prototype excerpts require an exact match to a standalone instruction. The listening text shows the original prompt, which may differ from the words spoken. Transcription and pronunciation practice retain their separate controls.
+
+The setting persists in the selected database. It does not change candidate review status or add expert approvals. **Reviewed words** remains available for independently reviewed entries. `vocabulary-preview status` checks the setting. `vocabulary-preview disable` turns off imported prototype content before deploying a copy of that database with reviewed content only. Keep the local audio directory and the two research settings out of public deployments.
 
 ## Review and publish
 
@@ -91,12 +95,15 @@ Set `EXPO_PUBLIC_API_URL` in the app's `.env` file or its build environment. Res
 | Endpoint | Contract |
 | --- | --- |
 | `GET /v1/corpus/vocabulary` | `track` plus optional `q`, `limit`, and `offset`. Returns approved translations and attribution. |
-| `GET /v1/corpus/lessons` | `track`. Returns approved lesson cards with attribution and a content version for progress sync. |
-| `POST /v1/corpus/tutor` | JSON `track` and `message`. Returns a cited vocabulary answer, a clarification, a reviewed knowledge excerpt, or `unsupported`. |
+| `GET /v1/corpus/lessons` | `track`. Returns approved lessons and, in prototype mode, imported flashcards. Includes source attribution and a content version for progress sync. |
+| `POST /v1/corpus/tutor` | JSON `track` and `message`. Returns a cited answer, clarification, dataset excerpt, or `unsupported`. |
+| `GET /v1/corpus/tutor/example` | Returns a demonstration prompt when the noncommercial prototype and its source data are available. |
+| `GET /v1/corpus/listening` | `offset`. Returns one local Naga research clip, its prompt and attribution, and the clip count when configured. |
+| `GET /v1/corpus/listening/{clip_id}` | Serves a configured local PLD FLAC to the prototype with no speaker metadata. |
 | `GET /v1/speech/status` | Reports whether a local checkpoint and dependencies are configured. |
 | `POST /v1/speech/transcribe` | Binary audio body, up to 6 MiB and 30 seconds. Returns a Bikol transcript, model ID, and task. |
 
-The dictionary searches reviewed vocabulary and has a bundled sample fallback when the server is unreachable. Reviewed lessons use the existing quiz and flashcard flow. The tutor ranks exact terms and phrases first, then relevant reviewed knowledge if research mode is enabled. It includes citations in its responses. Eligible Alpaca excerpts require `TARAM_NONCOMMERCIAL_RESEARCH=1`. Set `TARAM_OLLAMA_MODEL` to an installed local Ollama model if you want it to choose between retrieved knowledge excerpts. Ollama runs on `127.0.0.1:11434`. With no Ollama model configured, TARAM returns the highest-ranked reviewed excerpt. The bundled tutor remains available offline with sample labeling.
+The dictionary includes a bundled fallback when the server is unreachable. Corpus lessons use the existing quiz and flashcard flow. The tutor cites its responses and ranks vocabulary by exact terms and phrases. Eligible Alpaca excerpts require `TARAM_NONCOMMERCIAL_RESEARCH=1`. Set `TARAM_OLLAMA_MODEL` to an installed local Ollama model for choosing between reviewed knowledge excerpts. Ollama runs on `127.0.0.1:11434`. With no Ollama model configured, TARAM returns the highest-ranked reviewed excerpt. The bundled tutor remains available offline with sample labeling.
 
 ## Enable and evaluate Whisper
 

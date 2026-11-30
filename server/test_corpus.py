@@ -26,7 +26,8 @@ class CorpusTest(unittest.TestCase):
         directory = self.enterContext(TemporaryDirectory())
         self.root = Path(directory)
         self.enterContext(patch.dict(os.environ, {'TARAM_DATABASE_URL': '', 'TARAM_SQLITE_PATH': str(self.root / 'test.sqlite3'),
-                                                'TARAM_ASR_MODEL_DIR': '', 'TARAM_NONCOMMERCIAL_RESEARCH': '0', 'TARAM_OLLAMA_MODEL': ''}))
+                                                'TARAM_ASR_MODEL_DIR': '', 'TARAM_NONCOMMERCIAL_RESEARCH': '0',
+                                                'TARAM_PLD_AUDIO_DIR': '', 'TARAM_OLLAMA_MODEL': ''}))
         self.client = self.enterContext(TestClient(app))
 
     def prepare_smol(self):
@@ -90,7 +91,9 @@ class CorpusTest(unittest.TestCase):
         self.assertEqual((page['view'], page['total'], page['nextOffset']), ('preview', 3, 2))
         item = self.client.get(path + '&view=preview&q=ONE').json()['items'][0]
         self.assertEqual((item['expression'], item['validationStatus'], item['sources'][0]['license']), ('saro', 'pending', 'CC-BY-4.0'))
-        self.assertEqual(self.client.post('/v1/corpus/tutor', json={'track': 'naga', 'message': 'one'}).json(), {'kind': 'unsupported'})
+        answer = self.client.post('/v1/corpus/tutor', json={'track': 'naga', 'message': 'one'}).json()
+        self.assertEqual(answer['entry']['validationStatus'], 'pending')
+        self.assertEqual(self.client.post('/v1/corpus/tutor', json={'track': 'naga', 'message': 'do you use nephrite?'}).json(), {'kind': 'unsupported'})
         self.assertEqual(self.client.get('/v1/corpus/lessons?track=naga').json(), {'lessons': []})
         with connect() as (db, mark):
             self.assertEqual(db.execute('SELECT count(*) FROM corpus_reviews').fetchone()[0], 0)
@@ -99,6 +102,35 @@ class CorpusTest(unittest.TestCase):
         with connect() as (db, mark):
             set_vocabulary_preview(db, mark, False)
         self.assertFalse(self.client.get(path + '&view=auto').json()['previewAvailable'])
+
+    def test_imported_flashcards_and_prototype_alpaca_example(self):
+        source = self.root / 'en_bik.jsonl'
+        numbers = [('one', 'saro'), ('two', 'duwa'), ('three', 'tolo'), ('four', 'apat'), ('five', 'lima')]
+        source.write_text(''.join(json.dumps(smol(meaning, word)) + '\n' for meaning, word in numbers), encoding='utf-8')
+        smol_file = self.root / 'smol.jsonl'
+        prepare('smol', [source], smol_file)
+        alpaca_source = self.root / 'alpaca.jsonl'
+        row = {'instruction': 'Hilingon asin ipaliwanag saro mahalagang tataramon', 'input': '',
+               'output': 'Saro asin duwa an mga halimbawa.'}
+        alpaca_source.write_text(json.dumps(row) + '\n', encoding='utf-8')
+        alpaca_file = self.root / 'alpaca-staged.jsonl'
+        prepare('alpaca', [alpaca_source], alpaca_file)
+        candidate_id = json.loads(alpaca_file.read_text(encoding='utf-8'))['id']
+        with connect() as (db, mark):
+            for file in (smol_file, alpaca_file):
+                with file.open(encoding='utf-8') as stream:
+                    import_candidates(db, mark, stream)
+            set_vocabulary_preview(db, mark, True)
+        lessons = self.client.get('/v1/corpus/lessons?track=naga').json()['lessons']
+        self.assertEqual([(lesson['id'], lesson['prototype']) for lesson in lessons], [('naga-prototype-numbers', True)])
+        self.assertEqual([card['expression'] for card in lessons[0]['cards']], [word for _, word in numbers])
+        exact = {'track': 'naga', 'message': row['instruction']}
+        self.assertEqual(self.client.post('/v1/corpus/tutor', json=exact).json(), {'kind': 'unsupported'})
+        with patch('server.prototype.ALPACA_EXAMPLE_ID', candidate_id), patch.dict(os.environ, {'TARAM_NONCOMMERCIAL_RESEARCH': '1'}):
+            self.assertEqual(self.client.get('/v1/corpus/tutor/example').json(), {'prompt': row['instruction']})
+            answer = self.client.post('/v1/corpus/tutor', json=exact).json()
+            self.assertEqual((answer['answer'], answer['prototype'], answer['sources'][0]['license']),
+                             (row['output'], True, 'CC-BY-NC-4.0'))
 
     def test_alpaca_requires_language_review_and_research_opt_in(self):
         input_path = self.root / 'alpaca.json'
@@ -157,6 +189,16 @@ class CorpusTest(unittest.TestCase):
             review(db, mark, candidate['id'], 'approved', 'test-reviewer', 'naga')
             self.assertEqual(db.execute('SELECT speech_type FROM audio_recordings').fetchone(), ('unspecified',))
         clip = assets / candidate['content']['local_audio']
+        self.assertEqual(self.client.get('/v1/corpus/listening').json()['total'], 0)
+        with patch.dict(os.environ, {'TARAM_PLD_AUDIO_DIR': str(assets), 'TARAM_NONCOMMERCIAL_RESEARCH': '1'}):
+            self.assertEqual(self.client.get('/v1/corpus/listening').json()['total'], 0)
+            with connect() as (db, mark):
+                set_vocabulary_preview(db, mark, True)
+            page = self.client.get('/v1/corpus/listening').json()
+            self.assertEqual(page['total'], 1)
+            self.assertNotIn(clip.name, json.dumps(page))
+            downloaded = self.client.get(page['clip']['audioPath'])
+            self.assertEqual((downloaded.status_code, downloaded.content), (200, b'fLaCfixture'))
         clip.write_bytes(b'fLaCchanged')
         with self.assertRaisesRegex(ValueError, 'line 1'):
             with connect() as (db, mark):

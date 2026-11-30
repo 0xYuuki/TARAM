@@ -250,19 +250,24 @@ def vocabulary_preview_enabled(db, mark):
                  (SOURCES['smol']['revision'],)).fetchone() is not None
 
 
-def list_vocabulary_preview(db, mark, term, limit, offset):
-    rows = query(db, mark, '''SELECT c.id, c.content, s.title, s.url, s.license, s.license_url, c.source_revision
+def prototype_vocabulary(db, mark, track=None):
+    rows = query(db, mark, '''SELECT c.id, c.content, c.status, s.title, s.url, s.license, s.license_url, c.source_revision
         FROM corpus_candidates c JOIN corpus_sources s ON s.id = c.source_id
         JOIN corpus_vocabulary_preview p ON p.source_id = c.source_id AND p.source_revision = c.source_revision
-        WHERE c.source_id = 'smol' AND c.kind = 'vocabulary' AND c.status = 'pending' AND s.visibility = 'public' ''').fetchall()
-    term = normalize(term)
-    items = []
-    for candidate_id, data, *reference in rows:
+        WHERE c.source_id = 'smol' AND c.kind = 'vocabulary' AND s.visibility = 'public'
+        AND (c.status = 'pending' OR (? <> '' AND c.status = 'approved' AND c.track IN ('shared', ?)))''',
+                 (track or '', track or '')).fetchall()
+    for candidate_id, data, status, *reference in rows:
         item = json.loads(data)
-        if term in normalize(item['expression']) or term in normalize(item['meaning']):
-            items.append({'id': candidate_id, 'expression': item['expression'], 'meaning': item['meaning'],
-                          'meaningLanguage': item['translation_language'], 'validationStatus': 'pending',
-                          'sources': [source_result(reference)]})
+        yield {'id': candidate_id, 'expression': item['expression'], 'meaning': item['meaning'],
+               'meaningLanguage': item['translation_language'], 'validationStatus': status,
+               'sources': [source_result(reference)]}
+
+
+def list_vocabulary_preview(db, mark, term, limit, offset):
+    term = normalize(term)
+    items = [item for item in prototype_vocabulary(db, mark)
+             if term in normalize(item['expression']) or term in normalize(item['meaning'])]
     items.sort(key=lambda item: (normalize(item['expression']), normalize(item['meaning']), item['id']))
     return items[offset:offset + limit], len(items)
 

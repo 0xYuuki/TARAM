@@ -24,10 +24,10 @@ export function Button({ children, icon, onPress, kind = 'primary', disabled = f
   );
 }
 
-export function IconButton({ icon, label, onPress, selected }) {
+export function IconButton({ icon, label, onPress, disabled = false, selected }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-      accessibilityState={selected === undefined ? undefined : { selected }}
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled}
+      aria-disabled={disabled}
       style={({ pressed }) => [styles.iconButton, selected && styles.selected, pressed && styles.pressed]}>
       <Icon name={icon} size={20} color={palette.forest} />
     </Pressable>

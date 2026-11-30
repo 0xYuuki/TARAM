@@ -1,15 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
-import { CORPUS, TRACKS } from './corpus';
+import { CORPUS, TRACKS, UNITS } from './corpus';
+import { useText } from './languageContext';
 import { Button, Heading, Icon, IconButton, palette, styles } from './ui';
 
 export function ReferenceAudio({ uri }) {
+  const t = useText();
   const player = useAudioPlayer(uri, { downloadFirst: true });
   const status = useAudioPlayerStatus(player);
   const [error, setError] = useState(false);
 
-  if (!uri) return <Text style={styles.caption}>Reference audio is awaiting review.</Text>;
+  if (!uri) return <Text style={styles.caption}>{t('referenceAudioPending')}</Text>;
 
   async function toggle() {
     setError(false);
@@ -28,29 +30,32 @@ export function ReferenceAudio({ uri }) {
   return (
     <View style={styles.row}>
       <Button kind="secondary" icon={status.playing ? 'pause' : 'volume-2'} onPress={toggle}>
-        {status.playing ? 'Pause audio' : 'Play audio'}
+        {t(status.playing ? 'pauseAudio' : 'playAudio')}
       </Button>
-      {error && <Text style={styles.status}>Could not play this recording.</Text>}
+      {error && <Text style={styles.status}>{t('audioError')}</Text>}
     </View>
   );
 }
 
-export function LearnHome({ track, lesson, offline, completed, onTrack, onDownload, onStart, onCompare }) {
+export function LearnHome({ track, lesson, lessons, offline, completed, onTrack, onDownload, onStart, onCompare }) {
+  const t = useText();
+  const title = t(lesson.titleKey);
+
   return (
     <>
       <View style={screen.hero}>
         <View pointerEvents="none" style={screen.heroArt}>
           <View style={[screen.halo, screen.haloOuter]} />
           <View style={[screen.halo, screen.haloInner]} />
-          <View style={screen.heroGlyph}><Icon name="message-circle" size={44} color={palette.lime} /></View>
+          <View style={screen.heroGlyph}><Icon name={lesson.icon} size={44} color={palette.lime} /></View>
         </View>
-        <Text style={screen.heroLabel}>CENTRAL BIKOL · {track.name.toUpperCase()}</Text>
-        <Text accessibilityRole="header" style={screen.heroTitle}>First greetings</Text>
-        <Text style={screen.heroDetail}>Learn how to greet someone and say thank you.</Text>
-        <Button style={screen.heroButton} kind="bright" icon="arrow-right" onPress={onStart}>{completed ? 'Practice again' : 'Start lesson'}</Button>
+        <Text style={screen.heroLabel}>{t('centralBikol').toUpperCase()} · {track.name.toUpperCase()}</Text>
+        <Text accessibilityRole="header" style={screen.heroTitle}>{title}</Text>
+        <Text style={screen.heroDetail}>{t(lesson.introKey)}</Text>
+        <Button style={screen.heroButton} kind="bright" icon="arrow-right" onPress={() => onStart(lesson)}>{t(completed.has(lesson.id) ? 'practiceAgain' : 'startLesson')}</Button>
       </View>
 
-      <Heading title="Your track" />
+      <Heading title={t('yourTrack')} />
       <View style={screen.trackGrid}>
         {TRACKS.map(item => {
           const active = item.id === track.id;
@@ -59,48 +64,57 @@ export function LearnHome({ track, lesson, offline, completed, onTrack, onDownlo
               style={({ pressed }) => [screen.trackTile, active && screen.activeTile, pressed && styles.pressed]}>
               <View style={[screen.trackMark, { backgroundColor: item.color }]}><Text style={screen.trackLetter}>{item.mark}</Text></View>
               <Text style={screen.trackName}>{item.name}</Text>
-              <Text style={styles.caption}>{item.id === 'partido' ? 'Goa' : 'Central Bikol'}</Text>
+              <Text style={styles.caption}>{item.id === 'partido' ? 'Goa' : t('centralBikol')}</Text>
             </Pressable>
           );
         })}
       </View>
 
-      <Heading title="Your lesson" />
-      <Pressable accessibilityRole="button" accessibilityLabel="Open First greetings" onPress={onStart} style={({ pressed }) => [styles.card, styles.row, pressed && styles.pressed]}>
-        <View style={screen.lessonIcon}><Icon name="book-open" color={palette.green} /></View>
-        <View style={styles.rowText}>
-          <Text style={styles.strong}>{lesson.title}</Text>
-          <Text style={styles.caption}>{lesson.cards.length} expressions{completed ? ' · Completed' : ''}</Text>
-        </View>
-        <Icon name="chevron-right" color={palette.muted} />
-      </Pressable>
-      <View style={screen.actions}>
-        <Button kind="secondary" style={screen.flexButton} icon={offline ? 'check' : 'download'} disabled={offline} onPress={onDownload}>
-          {offline ? 'Saved offline' : 'Save offline'}
-        </Button>
-        <Button kind="secondary" style={screen.flexButton} icon="layers" onPress={onCompare}>Compare tracks</Button>
-      </View>
-      <Text style={styles.caption}>Prototype lesson. Expressions are samples awaiting native-speaker review.</Text>
+      <Heading title={t('yourLessons')} />
+      {lessons.map(item => {
+        const itemTitle = t(item.titleKey);
+        const saved = offline.includes(item.id);
+        return (
+          <View key={item.id} style={[styles.card, styles.row]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('openLesson', { lesson: itemTitle })}
+              onPress={() => onStart(item)} style={({ pressed }) => [styles.row, screen.lessonLink, pressed && styles.pressed]}>
+              <View style={screen.lessonIcon}><Icon name={item.icon} color={palette.green} /></View>
+              <View style={styles.rowText}>
+                <Text style={styles.strong}>{itemTitle}</Text>
+                <Text style={styles.caption}>{t('expressions', { count: item.cards.length })}{completed.has(item.id) ? ` · ${t('completed')}` : ''}</Text>
+              </View>
+            </Pressable>
+            <IconButton icon={saved ? 'check' : 'download'} label={t(saved ? 'savedOffline' : 'saveOffline', { lesson: itemTitle })}
+              selected={saved} disabled={saved} onPress={() => onDownload(item)} />
+          </View>
+        );
+      })}
+      <Button kind="secondary" icon="layers" onPress={onCompare}>{t('compareTracks')}</Button>
+      <Text style={styles.caption}>{t('prototypeNotice')}</Text>
     </>
   );
 }
 
 function makeQuestions(cards) {
-  return cards.map((card, index) => ({
-    card,
-    options: cards.map((_, offset) => cards[(2 * index + offset + 1) % cards.length]),
-  }));
+  return cards.map((card, index) => {
+    const options = [cards[(index + 1) % cards.length], cards[(index + 2) % cards.length]];
+    options.splice(index % 3, 0, card);
+    return options;
+  });
 }
 
 export function Lesson({ lesson, onClose, onComplete }) {
+  const t = useText();
   const questions = useMemo(() => makeQuestions(lesson.cards), [lesson]);
   const [step, setStep] = useState(0);
   const [quiz, setQuiz] = useState(false);
   const [choice, setChoice] = useState(null);
   const [results, setResults] = useState([]);
   const card = lesson.cards[step];
+  const meaning = t(`concept.${card.conceptId}`);
   const last = step === lesson.cards.length - 1;
   const answered = choice !== null;
+  const nextLabel = last ? (quiz ? 'finishLesson' : 'startPractice') : 'continue';
 
   function next() {
     if (!quiz) {
@@ -126,10 +140,10 @@ export function Lesson({ lesson, onClose, onComplete }) {
   return (
     <>
       <View style={styles.row}>
-        <IconButton icon="arrow-left" label="Back to lessons" onPress={onClose} />
+        <IconButton icon="arrow-left" label={t('backToLessons')} onPress={onClose} />
         <View style={styles.rowText}>
-          <Text style={styles.eyebrow}>{lesson.track.name.toUpperCase()} · {quiz ? 'PRACTICE' : 'LEARN'}</Text>
-          <Text style={styles.caption}>{step + 1} of {lesson.cards.length}</Text>
+          <Text style={styles.eyebrow}>{lesson.track.name.toUpperCase()} · {t(quiz ? 'practice' : 'learn').toUpperCase()}</Text>
+          <Text style={styles.caption}>{t('stepOfTotal', { step: step + 1, total: lesson.cards.length })}</Text>
         </View>
       </View>
       <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: lesson.cards.length, now: step + 1 }} style={screen.bar}>
@@ -137,8 +151,8 @@ export function Lesson({ lesson, onClose, onComplete }) {
       </View>
       {quiz ? (
         <>
-          <Heading title={`How do you say “${card.meaning}”?`} />
-          {questions[step].options.map(option => {
+          <Heading title={t('howDoYouSay', { meaning })} />
+          {questions[step].map(option => {
             const selected = choice === option.id;
             return (
               <Pressable key={option.id} accessibilityRole="button" accessibilityState={{ selected, disabled: answered }} disabled={answered}
@@ -148,42 +162,49 @@ export function Lesson({ lesson, onClose, onComplete }) {
             );
           })}
           {answered && <Text accessibilityLiveRegion="polite" style={choice === card.id ? styles.body : styles.status}>
-            {choice === card.id ? 'Correct.' : `Answer: ${card.expression}`}
+            {choice === card.id ? t('correct') : t('answer', { expression: card.expression })}
           </Text>}
         </>
       ) : (
         <View style={styles.card}>
-          <Text style={styles.eyebrow}>{card.meaning.toUpperCase()}</Text>
+          <Text style={styles.eyebrow}>{meaning.toUpperCase()}</Text>
           <Text accessibilityRole="header" style={screen.expression}>{card.expression}</Text>
-          <Text style={styles.body}>{card.usage}</Text>
+          {card.usage && <Text style={styles.body}>{t(`usage.${card.conceptId}`)}</Text>}
           <ReferenceAudio key={card.id} uri={card.audioUri} />
         </View>
       )}
       <Button icon="arrow-right" disabled={quiz && !answered} onPress={next}>
-        {last ? quiz ? 'Finish lesson' : 'Start practice' : 'Continue'}
+        {t(nextLabel)}
       </Button>
     </>
   );
 }
 
 export function Compare({ onClose }) {
+  const t = useText();
+
   return (
     <>
-      <IconButton icon="arrow-left" label="Back to lessons" onPress={onClose} />
-      <Heading title="Compare tracks" detail="See how the same meaning is expressed across the three tracks." />
-      {CORPUS.concepts.slice(0, 3).map(concept => (
-        <View key={concept.id} style={styles.card}>
-          <Text style={styles.strong}>{concept.label}</Text>
-          {TRACKS.map(track => {
-            const entry = CORPUS.entries.find(item => item.trackId === track.id && item.conceptId === concept.id);
-            return <View key={track.id} style={screen.comparisonRow}>
-              <Text style={styles.caption}>{track.name}</Text>
-              <Text style={screen.comparisonText}>{entry?.expression ?? 'Unavailable'}</Text>
-            </View>;
-          })}
-        </View>
+      <IconButton icon="arrow-left" label={t('backToLessons')} onPress={onClose} />
+      <Heading title={t('compareTracks')} detail={t('compareIntro')} />
+      {UNITS.map(unit => (
+        <React.Fragment key={unit.id}>
+          <Heading title={t(unit.titleKey)} />
+          {unit.conceptIds.map(conceptId => (
+            <View key={conceptId} style={styles.card}>
+              <Text style={styles.strong}>{t(`concept.${conceptId}`)}</Text>
+              {TRACKS.map(track => {
+                const entry = CORPUS.entries.find(item => item.trackId === track.id && item.conceptId === conceptId);
+                return <View key={track.id} style={screen.comparisonRow}>
+                  <Text style={styles.caption}>{track.name}</Text>
+                  <Text style={screen.comparisonText}>{entry?.expression ?? t('unavailable')}</Text>
+                </View>;
+              })}
+            </View>
+          ))}
+        </React.Fragment>
       ))}
-      <Text style={styles.caption}>Sample entries are shared across the three tracks until locally reviewed material is added.</Text>
+      <Text style={styles.caption}>{t('compareNotice')}</Text>
     </>
   );
 }
@@ -206,8 +227,7 @@ const screen = StyleSheet.create({
   trackLetter: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
   trackName: { color: palette.ink, fontSize: 14, fontWeight: '800' },
   lessonIcon: { width: 46, height: 46, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.peach },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
-  flexButton: { flexGrow: 1 },
+  lessonLink: { flex: 1, minHeight: 48 },
   bar: { height: 8, borderRadius: 6, backgroundColor: '#DDE5DA', overflow: 'hidden' },
   barFill: { height: 8, borderRadius: 6, backgroundColor: palette.green },
   expression: { color: palette.forest, fontSize: 36, lineHeight: 42, fontWeight: '800', letterSpacing: -1.1 },

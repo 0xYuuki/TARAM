@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CORPUS, getLesson, TRACKS } from '../src/corpus.js';
+import { CORPUS, getLesson, resolveLessonId, TRACKS, UNITS } from '../src/corpus.js';
+import { createTranslator, LANGUAGES } from '../src/localization.js';
 import { addAttempt, acknowledge, createProgress, pendingAttempts } from '../src/progress.js';
 import { createTutor } from '../src/tutor.js';
 
@@ -13,13 +14,30 @@ const corpus = {
   })),
 };
 
-test('the prototype includes one lesson for each track and keeps its entries marked draft', () => {
+test('the prototype includes three lessons for each track and keeps its entries marked draft', () => {
   for (const track of TRACKS) {
-    const lesson = getLesson(track.id);
-    assert.equal(lesson.cards.length, 3);
-    assert.ok(lesson.cards.every(card => card.trackId === track.id && card.status === 'draft'));
+    const lessons = UNITS.map(unit => getLesson(track.id, unit.id));
+    assert.deepEqual(lessons.map(lesson => lesson.cards.length), [3, 6, 6]);
+    assert.equal(new Set(lessons.flatMap(lesson => lesson.cards.map(card => card.id))).size, 15);
+    for (const lesson of lessons) {
+      assert.equal(resolveLessonId(lesson.id).track.id, track.id);
+      assert.ok(lesson.cards.every(card => card.trackId === track.id && card.status === 'draft'));
+      for (const { id } of LANGUAGES) {
+        const t = createTranslator(id);
+        assert.notEqual(t(lesson.titleKey), lesson.titleKey);
+        assert.ok(lesson.cards.every(card => t(`concept.${card.conceptId}`) !== `concept.${card.conceptId}`));
+      }
+    }
   }
   assert.equal(createTutor(CORPUS).ask('good morning', 'naga').kind, 'missing');
+});
+
+test('the tutor finds added vocabulary by meaning and accented source spelling', () => {
+  const tutor = createTutor(CORPUS, { includeDrafts: true });
+  assert.equal(tutor.ask('How do you say key?', 'canaman').entry.id, 'canaman-key');
+  assert.equal(tutor.ask('Ano ang pusa sa Bikol?', 'naga').entry.expression, 'ikos');
+  assert.equal(tutor.ask('haróng', 'partido').entry.id, 'partido-house');
+  assert.equal(tutor.ask('cooked rice', 'naga').entry.expression, 'maluto');
 });
 
 test('direct and cross-track prompts return only the requested track’s published entry', () => {

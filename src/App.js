@@ -1,60 +1,96 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { CORPUS, getLesson, getTrack, TRACKS } from './corpus';
+import { CORPUS, getLesson, getTrack, resolveLessonId, TRACKS, UNITS } from './corpus';
+import { LanguageContext, useText } from './languageContext';
 import { Compare, LearnHome, Lesson } from './Learn';
+import { createTranslator, getLanguage, LANGUAGES } from './localization';
 import { Practice } from './Practice';
-import { acknowledge, addAttempt, createProgress, pendingAttempts, recordReview } from './progress';
+import { acknowledge, addAttempt, pendingAttempts, recordReview, restoreProgress } from './progress';
 import { readProgress, writeProgress } from './storage';
 import { syncConfigured, uploadAttempts } from './sync';
 import { Button, Heading, Icon, palette, styles } from './ui';
 
 const TABS = [
-  { id: 'learn', label: 'Learn', icon: 'book-open' },
-  { id: 'practice', label: 'Practice', icon: 'message-circle' },
-  { id: 'progress', label: 'Progress', icon: 'bar-chart-2' },
+  { id: 'learn', icon: 'book-open' },
+  { id: 'practice', icon: 'message-circle' },
+  { id: 'progress', icon: 'bar-chart-2' },
 ];
 
+function LanguagePicker({ visible, current, onSelect, onClose }) {
+  const t = useText();
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <View style={screen.modalBackdrop}>
+        <View accessibilityViewIsModal style={[styles.card, screen.languagePanel]}>
+          <Heading title={t('appLanguage')} detail={t('languageHint')} />
+          <View accessibilityRole="radiogroup" accessibilityLabel={t('appLanguage')} style={screen.languageList}>
+            {LANGUAGES.map(language => {
+              const checked = current === language.id;
+              return (
+                <Pressable key={language.id} accessibilityRole="radio" accessibilityLabel={language.label}
+                  aria-checked={checked} onPress={() => onSelect(language.id)}
+                  style={({ pressed }) => [screen.languageOption, checked && styles.selected, pressed && styles.pressed]}>
+                  <Text style={[styles.strong, styles.rowText]}>{language.label}</Text>
+                  <Icon name={checked ? 'check-circle' : 'circle'} color={checked ? palette.green : palette.muted} size={19} />
+                </Pressable>
+              );
+            })}
+          </View>
+          <Button onPress={onClose}>{t('done')}</Button>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 function Progress({ progress, onSync, syncing, onRemove }) {
+  const t = useText();
   const pending = pendingAttempts(progress).length;
   const completed = new Set(progress.attempts.map(attempt => attempt.lessonId)).size;
+  const offlineLessons = progress.offline.map(resolveLessonId).filter(Boolean);
   const average = progress.attempts.length
     ? Math.round(progress.attempts.reduce((sum, attempt) => sum + attempt.correct / attempt.total, 0) / progress.attempts.length * 100)
     : 0;
 
   return (
     <>
-      <Heading title="Your progress" detail="See your practice across all three tracks." />
+      <Heading title={t('yourProgress')} detail={t('progressIntro')} />
       <View style={screen.statGrid}>
-        <View style={[styles.card, screen.stat]}><Text style={screen.statValue}>{completed}</Text><Text style={styles.caption}>Lessons completed</Text></View>
-        <View style={[styles.card, screen.stat]}><Text style={screen.statValue}>{progress.attempts.length ? `${average}%` : '—'}</Text><Text style={styles.caption}>Average score</Text></View>
+        <View style={[styles.card, screen.stat]}><Text style={screen.statValue}>{completed}</Text><Text style={styles.caption}>{t('lessonsCompleted')}</Text></View>
+        <View style={[styles.card, screen.stat]}><Text style={screen.statValue}>{progress.attempts.length ? `${average}%` : '—'}</Text><Text style={styles.caption}>{t('averageScore')}</Text></View>
       </View>
       <View style={styles.card}>
-        <Text style={styles.strong}>Recent lessons</Text>
-        {progress.attempts.length ? [...progress.attempts].reverse().slice(0, 5).map(attempt => (
-          <View key={attempt.id} style={styles.row}>
-            <View style={styles.rowText}>
-              <Text style={styles.body}>First greetings · {getTrack(attempt.trackId)?.name ?? attempt.trackId}</Text>
-              <Text style={styles.caption}>{new Date(attempt.completedAt).toLocaleDateString()}</Text>
+        <Text style={styles.strong}>{t('recentLessons')}</Text>
+        {progress.attempts.length ? [...progress.attempts].reverse().slice(0, 5).map(attempt => {
+          const lesson = resolveLessonId(attempt.lessonId);
+          const title = lesson ? t(lesson.unit.titleKey) : attempt.lessonId;
+          return (
+            <View key={attempt.id} style={styles.row}>
+              <View style={styles.rowText}>
+                <Text style={styles.body}>{title} · {getTrack(attempt.trackId)?.name ?? attempt.trackId}</Text>
+                <Text style={styles.caption}>{new Date(attempt.completedAt).toLocaleDateString()}</Text>
+              </View>
+              <Text style={styles.strong}>{attempt.correct}/{attempt.total}</Text>
             </View>
-            <Text style={styles.strong}>{attempt.correct}/{attempt.total}</Text>
-          </View>
-        )) : <Text style={styles.body}>Complete a lesson to see your results here.</Text>}
+          );
+        }) : <Text style={styles.body}>{t('emptyResults')}</Text>}
       </View>
       <View style={styles.card}>
-        <Text style={styles.strong}>Offline lessons</Text>
-        {progress.offline.length ? progress.offline.map(trackId => (
-          <View key={trackId} style={styles.row}>
-            <Text style={[styles.body, styles.rowText]}>{getTrack(trackId)?.name} · First greetings</Text>
-            <Button kind="secondary" onPress={() => onRemove(trackId)}>Remove</Button>
+        <Text style={styles.strong}>{t('offlineLessons')}</Text>
+        {offlineLessons.length ? offlineLessons.map(({ id, track, unit }) => (
+          <View key={id} style={styles.row}>
+            <Text style={[styles.body, styles.rowText]}>{track.name} · {t(unit.titleKey)}</Text>
+            <Button kind="secondary" onPress={() => onRemove(id)}>{t('remove')}</Button>
           </View>
-        )) : <Text style={styles.body}>Saved lessons appear here.</Text>}
+        )) : <Text style={styles.body}>{t('emptyOffline')}</Text>}
       </View>
       <View style={styles.card}>
-        <Text style={styles.strong}>Progress sync</Text>
-        <Text style={styles.body}>{syncConfigured ? `${pending} ${pending === 1 ? 'attempt' : 'attempts'} waiting to sync.` : 'Progress is saved on this device. Connect a Taram server to sync.'}</Text>
-        {syncConfigured && <Button icon="refresh-cw" onPress={onSync} disabled={syncing || pending === 0}>{syncing ? 'Syncing…' : 'Sync now'}</Button>}
+        <Text style={styles.strong}>{t('progressSync')}</Text>
+        <Text style={styles.body}>{syncConfigured ? t(pending === 1 ? 'syncPendingOne' : 'syncPending', { count: pending }) : t('savedOnDevice')}</Text>
+        {syncConfigured && <Button icon="refresh-cw" onPress={onSync} disabled={syncing || pending === 0}>{t(syncing ? 'syncing' : 'syncNow')}</Button>}
       </View>
     </>
   );
@@ -65,21 +101,25 @@ function Shell() {
   const [loadError, setLoadError] = useState(false);
   const [tab, setTab] = useState('learn');
   const [view, setView] = useState('home');
+  const [unitId, setUnitId] = useState(UNITS[0].id);
   const [result, setResult] = useState(null);
   const [notice, setNotice] = useState('');
   const [saveError, setSaveError] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [languageOpen, setLanguageOpen] = useState(false);
   const stateRef = useRef(null);
   const writes = useRef(Promise.resolve());
   const working = useRef(false);
   const session = useRef(null);
   const scroller = useRef(null);
+  const language = getLanguage(progress?.appLanguage);
+  const t = useMemo(() => createTranslator(language.id), [language.id]);
 
   const load = useCallback(async () => {
     setLoadError(false);
     try {
       const stored = await readProgress();
-      stateRef.current = { ...createProgress(), ...stored };
+      stateRef.current = restoreProgress(stored);
       setProgress(stateRef.current);
     } catch {
       setLoadError(true);
@@ -118,9 +158,9 @@ function Shell() {
       const attempts = pendingAttempts(stateRef.current);
       const ids = await uploadAttempts(syncToken, attempts.slice(0, 100));
       const saved = await update(value => acknowledge(value, ids));
-      if (showStatus && saved) setNotice('Progress synced.');
+      if (showStatus && saved) setNotice('syncSuccess');
     } catch {
-      if (showStatus) setNotice('Could not sync. Your attempts are still available on this device.');
+      if (showStatus) setNotice('syncError');
     } finally {
       working.current = false;
       setSyncing(false);
@@ -136,8 +176,13 @@ function Shell() {
 
   useEffect(() => { scroller.current?.scrollTo({ y: 0, animated: false }); }, [tab, view]);
 
+  useEffect(() => {
+    if (Platform.OS === 'web') document.documentElement.lang = language.id;
+  }, [language.id]);
+
   const track = getTrack(progress?.trackId) ?? TRACKS[0];
-  const lesson = useMemo(() => getLesson(track.id), [track.id]);
+  const lessons = useMemo(() => UNITS.map(unit => getLesson(track.id, unit.id)), [track.id]);
+  const lesson = lessons.find(item => item.unitId === unitId);
 
   function changeTab(next) {
     setNotice('');
@@ -145,9 +190,10 @@ function Shell() {
     setTab(next);
   }
 
-  function startLesson() {
+  function startLesson(item) {
     session.current = randomUUID();
     if (!progress.trackId) void update(value => ({ ...value, trackId: track.id }));
+    setUnitId(item.unitId);
     setNotice('');
     setView('lesson');
   }
@@ -167,47 +213,54 @@ function Shell() {
     setView('result');
   }
 
-  function saveOffline() {
-    void update(value => ({ ...value, trackId: track.id, offline: [...new Set([...value.offline, track.id])] })).then(saved => {
-      if (saved) setNotice('First greetings is available offline.');
+  function saveOffline(item) {
+    void update(value => ({ ...value, trackId: item.track.id, offline: [...new Set([...value.offline, item.id])] })).then(saved => {
+      if (saved) setNotice('offlineAvailable');
     });
   }
 
   if (!progress) {
     return <SafeAreaView style={screen.loading}>
       {loadError ? <>
-        <Text style={styles.body}>Taram couldn’t load your saved progress.</Text>
-        <Button onPress={load}>Try again</Button>
-      </> : <ActivityIndicator color={palette.green} size="large" accessibilityLabel="Loading Taram" />}
+        <Text style={styles.body}>{t('loadError')}</Text>
+        <Button onPress={load}>{t('retry')}</Button>
+      </> : <ActivityIndicator color={palette.green} size="large" accessibilityLabel={t('loading')} />}
     </SafeAreaView>;
   }
 
-  const completed = progress.attempts.some(attempt => attempt.lessonId === lesson.id);
-  const due = lesson.cards.filter(card => progress.reviews[card.id]?.dueAt <= Date.now());
+  const completed = new Set(progress.attempts.map(attempt => attempt.lessonId));
+  const now = Date.now();
+  const due = lessons.flatMap(item => item.cards).filter(card => progress.reviews[card.id]?.dueAt <= now);
 
-  return (
+  const content = (
     <SafeAreaView style={screen.safe} edges={['top', 'bottom', 'left', 'right']}>
       <View style={screen.shell}>
         <View style={screen.header}>
           <View style={screen.brandMark}><Icon name="message-square" size={20} color="#F6F7DE" /></View>
           <Text style={screen.brand}>Taram</Text>
           <View style={screen.headerTrack}><Icon name="map-pin" size={14} color={palette.green} /><Text style={screen.headerTrackText}>{track.name}</Text></View>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('currentLanguage', { language: language.label })}
+            aria-expanded={languageOpen} onPress={() => { Keyboard.dismiss(); setLanguageOpen(true); }}
+            style={({ pressed }) => [screen.languageButton, pressed && styles.pressed]}>
+            <Icon name="globe" size={16} color={palette.green} />
+            <Text style={screen.headerTrackText}>{language.shortLabel}</Text>
+          </Pressable>
         </View>
         <ScrollView ref={scroller} style={screen.scroll} contentContainerStyle={screen.content} keyboardShouldPersistTaps="handled">
-          {!!notice && <Text accessibilityLiveRegion="polite" style={screen.notice}>{notice}</Text>}
-          {saveError && <Text accessibilityLiveRegion="polite" style={styles.status}>Could not save progress on this device. Keep the app open and try another action.</Text>}
-          {tab === 'learn' && view === 'home' && <LearnHome track={track} lesson={lesson} offline={progress.offline.includes(track.id)} completed={completed}
+          {!!notice && <Text accessibilityLiveRegion="polite" style={screen.notice}>{t(notice)}</Text>}
+          {saveError && <Text accessibilityLiveRegion="polite" style={styles.status}>{t('saveError')}</Text>}
+          {tab === 'learn' && view === 'home' && <LearnHome track={track} lesson={lesson} lessons={lessons} offline={progress.offline} completed={completed}
             onStart={startLesson} onDownload={saveOffline} onCompare={() => { setNotice(''); setView('compare'); }}
             onTrack={id => { setNotice(''); void update(value => ({ ...value, trackId: id })); }} />}
           {tab === 'learn' && view === 'lesson' && <Lesson key={session.current} lesson={lesson} onClose={() => setView('home')} onComplete={completeLesson} />}
           {tab === 'learn' && view === 'compare' && <Compare onClose={() => setView('home')} />}
           {tab === 'learn' && view === 'result' && <View style={styles.card}>
             <Icon name="check-circle" size={36} color={palette.green} />
-            <Heading title="Lesson complete" detail={`${result.correct} of ${result.total} correct · ${track.name}`} />
-            <Text style={styles.body}>Word reviews are scheduled from your answers.</Text>
-            <Button onPress={() => setView('home')}>Back to Learn</Button>
+            <Heading title={t('lessonComplete')} detail={t('lessonScore', { correct: result.correct, total: result.total, track: track.name })} />
+            <Text style={styles.body}>{t('reviewsScheduled')}</Text>
+            <Button onPress={() => setView('home')}>{t('backToLearn')}</Button>
           </View>}
-          {tab === 'practice' && <Practice track={track} cards={lesson.cards} due={due} onReview={(id, correct) => { void update(value => recordReview(value, id, correct)); }} />}
+          {tab === 'practice' && <Practice track={track} card={lesson.cards[0]} due={due} onReview={(id, correct) => { void update(value => recordReview(value, id, correct)); }} />}
           {tab === 'progress' && <Progress progress={progress} syncing={syncing} onSync={() => { void syncNow(); }}
             onRemove={id => { void update(value => ({ ...value, offline: value.offline.filter(item => item !== id) })); }} />}
         </ScrollView>
@@ -216,13 +269,16 @@ function Shell() {
             const selected = tab === item.id;
             return <Pressable key={item.id} accessibilityRole="tab" accessibilityState={{ selected }} onPress={() => changeTab(item.id)} style={screen.tab}>
               <View style={[screen.tabIcon, selected && screen.activeTab]}><Icon name={item.icon} size={19} color={selected ? palette.green : palette.muted} /></View>
-              <Text style={[screen.tabLabel, selected && screen.activeLabel]}>{item.label}</Text>
+              <Text style={[screen.tabLabel, selected && screen.activeLabel]}>{t(item.id)}</Text>
             </Pressable>;
           })}
         </View>
       </View>
+      <LanguagePicker visible={languageOpen} current={language.id} onClose={() => setLanguageOpen(false)}
+        onSelect={id => { if (id !== language.id) void update(value => ({ ...value, appLanguage: id })); }} />
     </SafeAreaView>
   );
+  return <LanguageContext.Provider value={t}>{content}</LanguageContext.Provider>;
 }
 
 export default function App() {
@@ -238,6 +294,11 @@ const screen = StyleSheet.create({
   brand: { color: palette.ink, flex: 1, fontWeight: '900', fontSize: 26, letterSpacing: -0.9 },
   headerTrack: { flexDirection: 'row', gap: 5, alignItems: 'center', backgroundColor: palette.mint, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6 },
   headerTrackText: { color: palette.green, fontWeight: '700', fontSize: 13 },
+  languageButton: { minHeight: 44, flexDirection: 'row', gap: 5, alignItems: 'center', paddingHorizontal: 8, borderRadius: 12, borderWidth: 1, borderColor: palette.line },
+  modalBackdrop: { flex: 1, backgroundColor: '#163E3270', alignItems: 'center', justifyContent: 'center', padding: 20 },
+  languagePanel: { width: '100%', maxWidth: 360, gap: 14 },
+  languageList: { gap: 7 },
+  languageOption: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, borderRadius: 12, borderWidth: 1, borderColor: palette.line },
   scroll: { flex: 1 },
   content: { paddingHorizontal: 17, paddingTop: 5, paddingBottom: 24, gap: 14 },
   navigation: { minHeight: 66, borderTopWidth: 1, borderTopColor: palette.line, backgroundColor: palette.surface, flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },

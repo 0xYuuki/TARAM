@@ -2,15 +2,17 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder } from 'expo-audio';
 import { CORPUS, SCENARIOS } from './corpus';
+import { useText } from './languageContext';
 import { ReferenceAudio } from './Learn';
 import { discardRecording } from './recording';
 import { createTutor } from './tutor';
 import { Button, Heading, Icon, palette, styles } from './ui';
 
 const tutor = createTutor(CORPUS, { includeDrafts: true });
-const prompts = ['Good morning', 'Excuse me', 'Where is the market?'];
+const prompts = ['promptMorning', 'promptExcuse', 'promptMarket'];
 
 function Tutor({ track }) {
+  const t = useText();
   const [query, setQuery] = useState('');
   const [scenario, setScenario] = useState('general');
   const [answer, setAnswer] = useState(null);
@@ -23,44 +25,47 @@ function Tutor({ track }) {
 
   return (
     <View style={styles.card}>
-      <Heading title="Conversation tutor" detail={`Find an expression in ${track.name}.`} />
+      <Heading title={t('conversationTutor')} detail={t('tutorIntro', { track: track.name })} />
       <View style={screen.chips}>
         {SCENARIOS.map(item => (
           <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: scenario === item.id }}
             onPress={() => { setScenario(item.id); setAnswer(null); }} style={[screen.chip, scenario === item.id && styles.selected]}>
-            <Text style={styles.caption}>{item.title}</Text>
+            <Text style={styles.caption}>{t(`scenario.${item.id}`)}</Text>
           </Pressable>
         ))}
       </View>
-      <TextInput accessibilityLabel="Expression or question" value={query} onChangeText={setQuery} onSubmitEditing={() => submit()}
-        returnKeyType="search" maxLength={240} placeholder="How do I say good morning?" placeholderTextColor="#606A5D" style={screen.input} />
-      <Button icon="search" disabled={!query.trim()} onPress={() => submit()}>Find expression</Button>
+      <TextInput accessibilityLabel={t('tutorInput')} value={query} onChangeText={setQuery} onSubmitEditing={() => submit()}
+        returnKeyType="search" maxLength={240} placeholder={t('tutorPlaceholder')} placeholderTextColor="#606A5D" style={screen.input} />
+      <Button icon="search" disabled={!query.trim()} onPress={() => submit()}>{t('findExpression')}</Button>
       <View style={screen.chips}>
-        {prompts.map(prompt => <Pressable key={prompt} accessibilityRole="button" onPress={() => submit(prompt)} style={screen.chip}>
-          <Text style={styles.caption}>{prompt}</Text>
+        {prompts.map(prompt => <Pressable key={prompt} accessibilityRole="button" onPress={() => submit(t(prompt))} style={screen.chip}>
+          <Text style={styles.caption}>{t(prompt)}</Text>
         </Pressable>)}
       </View>
       {answer && <View style={screen.result} accessibilityLiveRegion="polite">
         {answer.kind === 'answer' && <>
-          <Text style={styles.eyebrow}>{track.name.toUpperCase()} · SAMPLE</Text>
+          <Text style={styles.eyebrow}>{track.name.toUpperCase()} · {t('sample').toUpperCase()}</Text>
           <Text style={screen.phrase}>{answer.entry.expression}</Text>
-          <Text style={styles.body}>{answer.entry.usage}</Text>
+          {answer.entry.usage && <Text style={styles.body}>{t(`usage.${answer.entry.conceptId}`)}</Text>}
           <ReferenceAudio key={answer.entry.id} uri={answer.entry.audioUri} />
         </>}
         {answer.kind === 'clarify' && <>
-          <Text style={styles.strong}>Which meaning do you intend?</Text>
+          <Text style={styles.strong}>{t('clarify')}</Text>
           {answer.choices.map(choice => <Button key={choice.id} kind="secondary" onPress={() => setAnswer(tutor.resolveConcept(choice.id, track.id))}>
-            {choice.label}
+            {t(`concept.${choice.id}`)}
           </Button>)}
         </>}
-        {answer.kind === 'missing' && <Text style={styles.body}>{track.name} has no entry for “{answer.concept.label}” in this prototype. Try a greeting or use the First greetings lesson.</Text>}
-        {answer.kind === 'unsupported' && <Text style={styles.body}>Taram couldn’t find a matching meaning. Try one of the sample prompts.</Text>}
+        {answer.kind === 'missing' && <Text style={styles.body}>{t('tutorMissing', {
+          track: track.name, meaning: t(`concept.${answer.concept.id}`), lesson: t('lessonTitle'),
+        })}</Text>}
+        {answer.kind === 'unsupported' && <Text style={styles.body}>{t('tutorUnsupported')}</Text>}
       </View>}
     </View>
   );
 }
 
 function Pronunciation({ card }) {
+  const t = useText();
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [recording, setRecording] = useState(false);
   const [uri, setUri] = useState(null);
@@ -100,14 +105,14 @@ function Pronunciation({ card }) {
         recordedUri.current = recorder.uri;
         setUri(recorder.uri);
         await setAudioModeAsync({ allowsRecording: false });
-        if (!recorder.uri) setMessage('No recording was saved. Try again.');
+        if (!recorder.uri) setMessage('recordingEmpty');
         return;
       }
 
       const permission = await AudioModule.requestRecordingPermissionsAsync();
       if (!mounted.current) return;
       if (!permission.granted) {
-        setMessage('Microphone access is needed to record your practice.');
+        setMessage('microphoneRequired');
         return;
       }
       if (playerStatus.playing) player.pause();
@@ -121,7 +126,7 @@ function Pronunciation({ card }) {
       active.current = true;
       setRecording(true);
     } catch {
-      setMessage('Recording is unavailable on this device right now.');
+      setMessage('recordingUnavailable');
     } finally {
       setBusy(false);
     }
@@ -136,28 +141,29 @@ function Pronunciation({ card }) {
       if (playerStatus.didJustFinish || (playerStatus.duration > 0 && playerStatus.currentTime >= playerStatus.duration)) await player.seekTo(0);
       player.play();
     } catch {
-      setMessage('Could not play this recording.');
+      setMessage('audioError');
     }
   }
 
   return (
     <View style={styles.card}>
-      <Heading title="Pronunciation practice" detail="Say the sample phrase, then play back your recording." />
+      <Heading title={t('pronunciation')} detail={t('pronunciationIntro')} />
       <Text style={screen.phrase}>{card.expression}</Text>
       <ReferenceAudio uri={card.audioUri} />
       <View style={screen.chips}>
-        <Button icon={recording ? 'square' : 'mic'} onPress={toggleRecording} disabled={busy}>{recording ? 'Stop recording' : 'Record'}</Button>
+        <Button icon={recording ? 'square' : 'mic'} onPress={toggleRecording} disabled={busy}>{t(recording ? 'stopRecording' : 'record')}</Button>
         {uri && !recording && <Button icon={playerStatus.playing ? 'pause' : 'play'} kind="secondary" onPress={togglePlayback}>
-          {playerStatus.playing ? 'Pause' : 'Play mine'}
+          {t(playerStatus.playing ? 'pause' : 'playMine')}
         </Button>}
       </View>
-      <Text style={styles.caption}>Practice recordings stay on this device and are temporary.</Text>
-      {!!message && <Text accessibilityLiveRegion="polite" style={styles.status}>{message}</Text>}
+      <Text style={styles.caption}>{t('recordingFootnote')}</Text>
+      {!!message && <Text accessibilityLiveRegion="polite" style={styles.status}>{t(message)}</Text>}
     </View>
   );
 }
 
 function Review({ cards, onReview }) {
+  const t = useText();
   const [revealed, setRevealed] = useState(false);
   const card = cards[0];
 
@@ -168,28 +174,30 @@ function Review({ cards, onReview }) {
 
   return (
     <View style={styles.card}>
-      <View style={styles.row}><Icon name="repeat" color={palette.green} /><Text style={styles.strong}>Word review</Text></View>
+      <View style={styles.row}><Icon name="repeat" color={palette.green} /><Text style={styles.strong}>{t('wordReview')}</Text></View>
       {card ? <>
-        <Text style={styles.body}>{cards.length} due · How do you say “{card.meaning}”?</Text>
+        <Text style={styles.body}>{t('reviewsDue', { count: cards.length, meaning: t(`concept.${card.conceptId}`) })}</Text>
         {revealed ? <>
           <Text style={screen.phrase}>{card.expression}</Text>
           <View style={screen.chips}>
-            <Button kind="secondary" onPress={() => grade(false)}>Review again</Button>
-            <Button onPress={() => grade(true)}>I remembered</Button>
+            <Button kind="secondary" onPress={() => grade(false)}>{t('reviewAgain')}</Button>
+            <Button onPress={() => grade(true)}>{t('remembered')}</Button>
           </View>
-        </> : <Button kind="secondary" onPress={() => setRevealed(true)}>Show answer</Button>}
-      </> : <Text style={styles.body}>You’re caught up. Complete a lesson to schedule a review.</Text>}
+        </> : <Button kind="secondary" onPress={() => setRevealed(true)}>{t('showAnswer')}</Button>}
+      </> : <Text style={styles.body}>{t('reviewsEmpty')}</Text>}
     </View>
   );
 }
 
-export function Practice({ track, cards, due, onReview }) {
+export function Practice({ track, card, due, onReview }) {
+  const t = useText();
+
   return (
     <>
-      <Heading title="Practice" detail="Review words, find expressions, and practice speaking." />
+      <Heading title={t('practice')} detail={t('practiceIntro')} />
       <Review cards={due} onReview={onReview} />
       <Tutor key={track.id} track={track} />
-      <Pronunciation key={cards[0].id} card={cards[0]} />
+      <Pronunciation key={card.id} card={card} />
     </>
   );
 }

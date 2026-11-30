@@ -12,6 +12,7 @@ import { getTutorProfile } from './tutorProfiles';
 import { TutorAvatar, TutorPicker } from './TutorIdentity';
 import { usePracticeRecording, useSpeechAvailable } from './usePracticeRecording';
 import { Button, Heading, Icon, palette, styles } from './ui';
+import { WordAudio } from './WordAudio';
 
 const tutor = createTutor(CORPUS, { includeDrafts: true });
 const prompts = ['promptMorning', 'promptExcuse', 'promptMarket'];
@@ -102,16 +103,22 @@ function Tutor({ track, tutorId, onTutorChange }) {
       {answer && <View style={screen.result} accessibilityLiveRegion="polite">
         {answer.kind === 'reviewed' && <>
           <Text style={styles.eyebrow}>{t(answer.entry.validationStatus === 'pending' ? 'importedPrototype' : 'reviewedCorpus')}</Text>
-          <Text style={screen.phrase}>{answer.entry.expression}</Text>
+          <View style={styles.row}>
+            <Text style={[screen.phrase, styles.rowText]}>{answer.entry.expression}</Text>
+            <WordAudio text={answer.entry.expression} uri={answer.entry.audioUri} onPlayingChange={setSpeaking} />
+          </View>
           <Text style={styles.body}>{answer.entry.meaning}</Text>
           <SourceLinks sources={answer.entry.sources} />
         </>}
         {answer.kind === 'reviewedChoices' && <>
           <Text style={styles.strong}>{t('clarify')}</Text>
           {answer.choices.some(entry => entry.validationStatus === 'pending') && <Text style={styles.caption}>{t('importedPrototype')}</Text>}
-          {answer.choices.map(entry => <Button key={entry.id} kind="secondary" onPress={() => setAnswer({ kind: 'reviewed', entry })}>
-            {`${entry.expression} · ${entry.meaning}`}
-          </Button>)}
+          {answer.choices.map(entry => <View key={entry.id} style={styles.row}>
+            <Button style={styles.rowText} kind="secondary" onPress={() => setAnswer({ kind: 'reviewed', entry })}>
+              {`${entry.expression} · ${entry.meaning}`}
+            </Button>
+            <WordAudio text={entry.expression} uri={entry.audioUri} onPlayingChange={setSpeaking} />
+          </View>)}
         </>}
         {answer.kind === 'knowledge' && <>
           <Text style={styles.eyebrow}>{t(answer.prototype ? 'importedPrototype' : 'reviewedCorpus')}</Text>
@@ -120,9 +127,11 @@ function Tutor({ track, tutorId, onTutorChange }) {
         </>}
         {answer.kind === 'answer' && <>
           <Text style={styles.eyebrow}>{track.name.toUpperCase()} · {t('sample').toUpperCase()}</Text>
-          <Text style={screen.phrase}>{answer.entry.expression}</Text>
+          <View style={styles.row}>
+            <Text style={[screen.phrase, styles.rowText]}>{answer.entry.expression}</Text>
+            <WordAudio text={answer.entry.expression} uri={answer.entry.audioUri} onPlayingChange={setSpeaking} />
+          </View>
           {answer.entry.usage && <Text style={styles.body}>{t(`usage.${answer.entry.conceptId}`)}</Text>}
-          <ReferenceAudio key={answer.entry.id} uri={answer.entry.audioUri} onPlayingChange={setSpeaking} />
         </>}
         {answer.kind === 'clarify' && <>
           <Text style={styles.strong}>{t('clarify')}</Text>
@@ -164,8 +173,10 @@ function Pronunciation({ card }) {
   return (
     <View style={styles.card}>
       <Heading title={t('pronunciation')} detail={t('pronunciationIntro')} />
-      <Text style={screen.phrase}>{card.expression}</Text>
-      <ReferenceAudio uri={card.audioUri} />
+      <View style={styles.row}>
+        <Text style={[screen.phrase, styles.rowText]}>{card.expression}</Text>
+        <WordAudio text={card.expression} uri={card.audioUri} disabled={recording || busy} />
+      </View>
       <View style={screen.chips}>
         <Button icon={recording ? 'square' : 'mic'} onPress={() => {
           setPlaybackError(false);
@@ -205,7 +216,10 @@ function Review({ cards, onReview }) {
         <Text style={styles.body}>{t('reviewsDue', { count: cards.length, meaning: cardMeaning(t, card) })}</Text>
         {card.validationStatus === 'pending' && <Text style={styles.caption}>{t('importedPrototype')}</Text>}
         {revealed ? <>
-          <Text style={screen.phrase}>{card.expression}</Text>
+          <View style={styles.row}>
+            <Text style={[screen.phrase, styles.rowText]}>{card.expression}</Text>
+            <WordAudio text={card.expression} uri={card.audioUri} />
+          </View>
           <View style={screen.chips}>
             <Button kind="secondary" onPress={() => grade(false)}>{t('reviewAgain')}</Button>
             <Button onPress={() => grade(true)}>{t('remembered')}</Button>

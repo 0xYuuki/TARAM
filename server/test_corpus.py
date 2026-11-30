@@ -27,7 +27,7 @@ class CorpusTest(unittest.TestCase):
         self.root = Path(directory)
         self.enterContext(patch.dict(os.environ, {'TARAM_DATABASE_URL': '', 'TARAM_SQLITE_PATH': str(self.root / 'test.sqlite3'),
                                                 'TARAM_ASR_MODEL_DIR': '', 'TARAM_NONCOMMERCIAL_RESEARCH': '0',
-                                                'TARAM_PLD_AUDIO_DIR': '', 'TARAM_OLLAMA_MODEL': ''}))
+                                                'TARAM_PLD_AUDIO_DIR': '', 'TARAM_TTS_MODEL_DIR': '', 'TARAM_OLLAMA_MODEL': ''}))
         self.client = self.enterContext(TestClient(app))
 
     def prepare_smol(self):
@@ -251,6 +251,26 @@ class CorpusTest(unittest.TestCase):
             audio = self.client.get(path).json()['listening']['audio']
             self.assertEqual(audio['prompt'], lesson['listening']['prompt'])
             self.assertEqual(self.client.get(audio['audioPath']).content, b'fLaC\x01')
+            recorded = self.client.get('/v1/speech/pronunciation', params={'text': ' KUMUSTA ka! '})
+            self.assertEqual(recorded.headers['x-taram-voice'], 'pld-naga')
+            self.assertEqual(recorded.content, b'fLaC\x01')
+            unmatched = self.client.get('/v1/speech/pronunciation', params={'text': 'Kumusta'})
+            self.assertEqual(unmatched.status_code, 503)
+
+    def test_pronunciation_synthesizes_only_when_local_research_voice_is_configured(self):
+        endpoint = '/v1/speech/pronunciation'
+        self.assertEqual(self.client.get(endpoint, params={'text': '   ?'}).status_code, 422)
+        self.assertEqual(self.client.get(endpoint, params={'text': 'a' * 201}).status_code, 422)
+        (self.root / 'model.safetensors').touch()
+        with patch.dict(os.environ, {'TARAM_TTS_MODEL_DIR': str(self.root)}):
+            self.assertEqual(self.client.get(endpoint, params={'text': 'túbig'}).status_code, 503)
+            with patch.dict(os.environ, {'TARAM_NONCOMMERCIAL_RESEARCH': '1'}), \
+                    patch('server.pronunciation_api.synthesize', return_value=b'RIFF-fixture') as synthesize:
+                response = self.client.get(endpoint, params={'text': ' Túbig! '})
+                self.assertEqual((response.status_code, response.content), (200, b'RIFF-fixture'))
+                self.assertEqual(response.headers['content-type'], 'audio/wav')
+                self.assertEqual(response.headers['x-taram-voice'], 'facebook/mms-tts-bcl')
+                synthesize.assert_called_once_with(str(self.root.resolve()), 'tubig')
 
 
 if __name__ == '__main__':

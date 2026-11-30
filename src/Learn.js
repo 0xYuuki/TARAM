@@ -3,9 +3,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { CORPUS, TRACKS, UNITS } from './corpus';
 import { SourceLinks } from './Dictionary';
 import { useText } from './languageContext';
-import { ReferenceAudio } from './ReferenceAudio';
 import { cardMeaning } from './reviewedCorpus';
 import { Button, Heading, Icon, IconButton, palette, styles } from './ui';
+import { WordAudio } from './WordAudio';
 
 export function LearnHome({ track, lesson, lessons, offline, completed, guided, onGuided, onTrack, onDownload, onStart, onCompare, onDictionary }) {
   const t = useText();
@@ -140,10 +140,13 @@ export function Lesson({ lesson, onClose, onComplete }) {
           {questions[step].map(option => {
             const selected = choice === option.id;
             return (
-              <Pressable key={option.id} accessibilityRole="button" accessibilityState={{ selected, disabled: answered }} disabled={answered}
-                onPress={() => setChoice(option.id)} style={[styles.card, selected && styles.selected]}>
-                <Text style={styles.strong}>{option.expression}</Text>
-              </Pressable>
+              <View key={option.id} style={[styles.row, styles.card, selected && styles.selected]}>
+                <Pressable accessibilityRole="button" accessibilityState={{ selected, disabled: answered }} disabled={answered}
+                  onPress={() => setChoice(option.id)} style={[styles.rowText, screen.option]}>
+                  <Text style={styles.strong}>{option.expression}</Text>
+                </Pressable>
+                <WordAudio text={option.expression} uri={option.audioUri} />
+              </View>
             );
           })}
           {answered && <Text accessibilityLiveRegion="polite" style={choice === card.id ? styles.body : styles.status}>
@@ -153,10 +156,12 @@ export function Lesson({ lesson, onClose, onComplete }) {
       ) : (
         <View style={styles.card}>
           <Text style={styles.eyebrow}>{meaning.toUpperCase()}</Text>
-          <Text accessibilityRole="header" style={screen.expression}>{card.expression}</Text>
+          <View style={styles.row}>
+            <Text accessibilityRole="header" style={[screen.expression, styles.rowText]}>{card.expression}</Text>
+            <WordAudio text={card.expression} uri={card.audioUri} />
+          </View>
           {card.usage && <Text style={styles.body}>{t(`usage.${card.conceptId}`)}</Text>}
           {!!card.sources?.length && <SourceLinks sources={card.sources} />}
-          <ReferenceAudio key={card.id} uri={card.audioUri} />
         </View>
       )}
       <Button icon="arrow-right" disabled={quiz && !answered} onPress={next}>
@@ -184,6 +189,7 @@ export function Compare({ onClose }) {
                 return <View key={track.id} style={screen.comparisonRow}>
                   <Text style={styles.caption}>{track.name}</Text>
                   <Text style={screen.comparisonText}>{entry?.expression ?? t('unavailable')}</Text>
+                  {entry && <WordAudio text={entry.expression} uri={entry.audioUri} />}
                 </View>;
               })}
             </View>
@@ -196,6 +202,7 @@ export function Compare({ onClose }) {
 }
 
 const screen = StyleSheet.create({
+  option: { minHeight: 44, justifyContent: 'center' },
   guided: { backgroundColor: palette.forest, borderRadius: 24, padding: 19, gap: 14 },
   guidedIcon: { width: 44, height: 44, borderRadius: 13, backgroundColor: palette.lime, alignItems: 'center', justifyContent: 'center' },
   guidedTitle: { color: '#FFFFFF', fontSize: 25, lineHeight: 30, fontWeight: '800' },

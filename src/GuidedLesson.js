@@ -11,13 +11,17 @@ import { TutorAvatar, TutorPicker } from './TutorIdentity';
 import { getTutorProfile } from './tutorProfiles';
 import { Button, Heading, IconButton, palette, styles } from './ui';
 import { usePracticeRecording, useSpeechAvailable } from './usePracticeRecording';
+import { WordAudio } from './WordAudio';
 
 const lesson = NAGA_MEETING;
 
 function Choices({ options, onChoice, choice, answer }) {
-  return <>{options.map(({ id, text }) => (
-    <Button key={id} kind="secondary" disabled={choice !== null} onPress={() => onChoice(id)}
-      style={choice !== null && id === answer && styles.selected}>{text}</Button>
+  return <>{options.map(({ id, text, bikol }) => (
+    <View key={id} style={styles.row}>
+      <Button kind="secondary" disabled={choice !== null} onPress={() => onChoice(id)}
+        style={[styles.rowText, choice !== null && id === answer && styles.selected]}>{text}</Button>
+      {bikol && <WordAudio text={text} />}
+    </View>
   ))}</>;
 }
 
@@ -69,7 +73,7 @@ function QuizQuestion({ state, onChange }) {
   return (
     <>
       <Heading title={t('howDoYouSay', { meaning: t(card.meaningKey) })} />
-      <Choices options={options.map(({ id, expression }) => ({ id, text: expression }))} answer={card.id}
+      <Choices options={options.map(({ id, expression }) => ({ id, text: expression, bikol: true }))} answer={card.id}
         choice={state.choice} onChoice={choice => onChange({ ...state, choice })} />
       {state.choice !== null && <Text accessibilityLiveRegion="polite" style={styles.body}>
         {state.choice === card.id ? t('correct') : t(card.usageKey)}
@@ -81,9 +85,37 @@ function QuizQuestion({ state, onChange }) {
   );
 }
 
+function StudyCard({ card }) {
+  const t = useText();
+  const [showWords, setShowWords] = useState(false);
+  const words = [...new Set(card.expression.match(/\p{L}[\p{L}\p{M}'’-]*/gu) ?? [])];
+  return (
+    <View style={styles.card}>
+      <Text style={styles.eyebrow}>{t('learn')}</Text>
+      <View style={styles.row}>
+        <View style={styles.rowText}><Heading title={card.expression} detail={t(card.meaningKey)} /></View>
+        <WordAudio text={card.expression} />
+      </View>
+      <Text style={styles.body}>{t(card.usageKey)}</Text>
+      <View style={styles.row}>
+        <Text style={[styles.strong, styles.rowText]}>{card.example}</Text>
+        <WordAudio text={card.example} />
+      </View>
+      {words.length > 1 && <Button kind="secondary" onPress={() => setShowWords(!showWords)}>
+        {t(showWords ? 'hideIndividualWords' : 'playIndividualWords')}
+      </Button>}
+      {showWords && words.map(word => <View key={word} style={styles.row}>
+        <Text style={[styles.strong, styles.rowText]}>{word}</Text><WordAudio text={word} />
+      </View>)}
+      <Text style={styles.caption}>{t('wordAudioNote')}</Text>
+    </View>
+  );
+}
+
 function RoleplayTurn({ state, tutorId, onTutorChange, onChange, onFinishTurn }) {
   const t = useText();
   const profile = getTutorProfile(tutorId);
+  const [speaking, setSpeaking] = useState(false);
   const turn = lesson.turns[state.step];
   const last = state.step === lesson.turns.length - 1;
   const speechAvailable = useSpeechAvailable();
@@ -112,11 +144,12 @@ function RoleplayTurn({ state, tutorId, onTutorChange, onChange, onFinishTurn })
       <Heading title={t('guidedRoleplay')} detail={t(turn.goalKey)} />
       <TutorPicker id={profile.id} onSelect={onTutorChange} />
       <View style={[styles.card, styles.row]}>
-        <TutorAvatar id={profile.id} />
+        <TutorAvatar id={profile.id} speaking={speaking} />
         <View style={styles.rowText}>
           <Text style={styles.caption}>{profile.name}</Text>
           <Text style={styles.strong}>{turn.prompt}</Text>
         </View>
+        <WordAudio text={turn.prompt} onPlayingChange={setSpeaking} disabled={busy} />
       </View>
       {waiting ? <View style={styles.card} accessibilityLiveRegion="polite">
         <Text style={styles.strong}>{t(`guidedOutcome.${state.feedback}`)}</Text>
@@ -177,12 +210,7 @@ export function GuidedLesson({ state, tutorId, onTutorChange, onClose, onChange,
         <View style={[screen.filled, { width: `${step * 100 / total}%` }]} />
       </View>
       {state.phase === 'study' && <>
-        <View style={styles.card}>
-          <Text style={styles.eyebrow}>{t('learn')}</Text>
-          <Heading title={card.expression} detail={t(card.meaningKey)} />
-          <Text style={styles.body}>{t(card.usageKey)}</Text>
-          <Text style={styles.strong}>{card.example}</Text>
-        </View>
+        <StudyCard key={card.id} card={card} />
         <Button onPress={() => onChange(state.step + 1 === count
           ? { ...state, phase: 'listening', step: 0 } : { ...state, step: state.step + 1 })}>{t('continue')}</Button>
       </>}

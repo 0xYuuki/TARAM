@@ -15,6 +15,7 @@ import { acknowledge, addAttempt, pendingAttempts, recordReview, restoreProgress
 import { readProgress, writeProgress } from './storage';
 import { syncConfigured, uploadAttempts } from './sync';
 import { Button, Heading, Icon, palette, styles } from './ui';
+import { WordAudioProvider } from './WordAudio';
 
 const TABS = [
   { id: 'learn', icon: 'book-open' },
@@ -355,7 +356,7 @@ function Shell() {
         onSelect={id => { if (id !== language.id) void update(value => ({ ...value, appLanguage: id })); }} />
     </SafeAreaView>
   );
-  return <LanguageContext.Provider value={t}>{content}</LanguageContext.Provider>;
+  return <LanguageContext.Provider value={t}><WordAudioProvider>{content}</WordAudioProvider></LanguageContext.Provider>;
 }
 
 function rememberLesson(progress, lesson) {

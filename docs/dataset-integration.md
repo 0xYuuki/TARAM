@@ -101,9 +101,22 @@ Set `EXPO_PUBLIC_API_URL` in the app's `.env` file or its build environment. Res
 | `GET /v1/corpus/listening` | `offset`. Returns one local Naga research clip, its prompt and attribution, and the clip count when configured. |
 | `GET /v1/corpus/listening/{clip_id}` | Serves a configured local PLD FLAC to the prototype with no speaker metadata. |
 | `GET /v1/speech/status` | Reports whether a local checkpoint and dependencies are configured. |
+| `GET /v1/speech/pronunciation` | Takes `text` and returns an exact-match Naga recording or a synthesized Central Bikol WAV. `X-Taram-Voice` identifies the source. |
 | `POST /v1/speech/transcribe` | Binary audio body, up to 6 MiB and 30 seconds. Returns a Bikol transcript, model ID, and task. |
 
 The dictionary includes a bundled fallback when the server is unreachable. Corpus lessons use the existing quiz and flashcard flow. The tutor cites its responses and ranks vocabulary by exact terms and phrases. Eligible Alpaca excerpts require `TARAM_NONCOMMERCIAL_RESEARCH=1`. Set `TARAM_OLLAMA_MODEL` to an installed local Ollama model for choosing between reviewed knowledge excerpts. Ollama runs on `127.0.0.1:11434`. With no Ollama model configured, TARAM returns the highest-ranked reviewed excerpt. The bundled tutor remains available offline with sample labeling.
+
+## Enable word and phrase playback
+
+```powershell
+python -m pip install -r server/requirements-speech.txt
+hf download facebook/mms-tts-bcl config.json model.safetensors tokenizer_config.json special_tokens_map.json vocab.json --revision d0d98c002b26abd56d8a8b69fe3e131fc6bc5816 --local-dir models/mms-tts-bcl
+$env:TARAM_NONCOMMERCIAL_RESEARCH = '1'
+$env:TARAM_PLD_AUDIO_DIR = 'local-data/downloads/audio'
+$env:TARAM_TTS_MODEL_DIR = 'models/mms-tts-bcl'
+```
+
+Start FastAPI with these settings and connect the app through `EXPO_PUBLIC_API_URL`. The speaker buttons in the Dictionary, lessons, quizzes, review, and tutor play the displayed Bikol expression. **Listen to each word** in the guided unit lets learners play the words in a phrase one at a time. The API uses a matching local Naga recording first and the [Meta MMS Central Bikol voice](https://huggingface.co/facebook/mms-tts-bcl) under CC BY-NC 4.0 for other expressions. Both Haliya and Bulan use this reference audio. Synthetic examples may differ from a local speaker's stress or intonation. The voice provides a listening example. Pronunciation scoring remains outside this feature. The model and recordings stay outside Git.
 
 ## Enable and evaluate Whisper
 

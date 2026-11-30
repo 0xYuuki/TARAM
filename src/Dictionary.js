@@ -5,6 +5,7 @@ import { useText } from './languageContext';
 import { requestCorpus } from './reviewedCorpus';
 import { API_URL } from './sync';
 import { Button, Heading, IconButton, palette, styles } from './ui';
+import { WordAudio } from './WordAudio';
 
 export function SourceLinks({ sources }) {
   return sources.map(source => (
@@ -59,6 +60,7 @@ export function Dictionary({ track, onClose }) {
         <Button kind={preview ? 'secondary' : undefined} onPress={() => openView('reviewed')}>{t('dictionaryReviewed')}</Button>
       </View>}
       {preview && <Text style={styles.body}>{t('dictionaryPreviewNotice')}</Text>}
+      <Text style={styles.caption}>{t('wordAudioNote')}</Text>
       <TextInput value={input} onChangeText={setInput} accessibilityLabel={t('dictionaryQuery')}
         maxLength={160} placeholder={t('dictionaryQuery')} placeholderTextColor={palette.muted}
         returnKeyType="search" onSubmitEditing={submit} style={screen.input} />
@@ -69,7 +71,13 @@ export function Dictionary({ track, onClose }) {
       {useSamples && rows.length > 0 && <Text style={styles.caption}>{t('prototypeNotice')}</Text>}
       {(useSamples || data) && !rows.length && <Text style={styles.body}>{t('dictionaryEmpty')}</Text>}
       {rows.map(entry => <View key={entry.id} style={styles.card}>
-        <Text style={styles.strong}>{entry.expression}</Text><Text style={styles.body}>{entry.meaning}</Text>
+        <View style={styles.row}>
+          <View style={styles.rowText}>
+            <Text style={styles.strong}>{entry.expression}</Text>
+            <Text style={styles.body}>{entry.meaning}</Text>
+          </View>
+          <WordAudio text={entry.expression} uri={entry.audioUri} />
+        </View>
         {!!entry.sources?.length && <SourceLinks sources={entry.sources} />}
       </View>)}
       {search.offset > 0 && <Button kind="secondary" onPress={() => setSearch({ ...search, offset: Math.max(0, search.offset - 30) })}>{t('dictionaryPrevious')}</Button>}

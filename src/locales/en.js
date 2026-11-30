@@ -1,4 +1,11 @@
 export default {
+  playIndividualWords: 'Listen to each word',
+  hideIndividualWords: 'Hide individual words',
+  playWordAudio: "Play pronunciation for {word}",
+  stopWordAudio: "Stop pronunciation for {word}",
+  wordAudioOffline: "Connect to TARAM for Bikol audio.",
+  wordAudioUnavailable: "Audio unavailable. Tap to retry.",
+  wordAudioNote: "Hear a Naga recording when there’s a match, or a synthesized Central Bikol example.",
   loadingAudio: 'Looking for the recording…',
   'guidedMeetingTitle': "Meeting someone in Naga",
   'guidedMeetingIntro': "Learn three expressions, listen to a Naga speaker, then try a short conversation.",

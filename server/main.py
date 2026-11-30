@@ -15,6 +15,7 @@ from .corpus_api import router as corpus_router
 from .corpus_store import initialize_corpus
 from .guided_api import initialize_guided_lessons, router as guided_router
 from .listening_api import router as listening_router
+from .pronunciation_api import router as pronunciation_router
 from .speech_api import router as speech_router
 
 
@@ -68,6 +69,7 @@ app = FastAPI(title="Taram API", lifespan=initialize)
 app.include_router(corpus_router)
 app.include_router(guided_router)
 app.include_router(listening_router)
+app.include_router(pronunciation_router)
 app.include_router(speech_router)
 origins = [origin.strip() for origin in os.getenv("TARAM_CORS_ORIGINS", "").split(",") if origin.strip()]
 if origins:

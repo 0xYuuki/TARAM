@@ -1,4 +1,11 @@
 export default {
+  playIndividualWords: 'Pakinggan ang bawat salita',
+  hideIndividualWords: 'Itago ang mga salitang magkakahiwalay',
+  playWordAudio: "Pakinggan ang bigkas ng {word}",
+  stopWordAudio: "Ihinto ang pagbigkas ng {word}",
+  wordAudioOffline: "Kumonekta sa TARAM para marinig ang bigkas sa Bikol.",
+  wordAudioUnavailable: "Hindi mapatugtog. Pindutin para subukan ulit.",
+  wordAudioNote: "Pakinggan ang katugmang rekording mula sa Naga o ang halimbawang binigkas ng sintetikong boses sa Sentral Bikol.",
   loadingAudio: 'Hinahanap ang rekording…',
   'guidedMeetingTitle': "Pakikipagkilala sa Naga",
   'guidedMeetingIntro': "Matuto ng tatlong pahayag, makinig sa taga-Naga, at subukan ang isang maikling usapan.",

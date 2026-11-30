@@ -1,4 +1,11 @@
 export default {
+  playIndividualWords: 'Dangogon an lambang tataramon',
+  hideIndividualWords: 'Itago an mga nakasuhay na tataramon',
+  playWordAudio: "Dangogon an pagbigkas kan {word}",
+  stopWordAudio: "Punduhon an pagbigkas kan {word}",
+  wordAudioOffline: "Magkonekta sa TARAM tanganing madangog an Bikol.",
+  wordAudioUnavailable: "Dai mapatugtog. Pinduton tanganing purbaran giraray.",
+  wordAudioNote: "Dangogon an katugmang rekord sa Naga o an halimbawa kan gawang boses sa Sentral Bikol.",
   loadingAudio: 'Hinahanap an rekord…',
   'guidedMeetingTitle': "Pakimidbid sa Naga",
   'guidedMeetingIntro': "Mag-adal nin tolong ekspresyon, magdangog sa taga-Naga, asin purbaran an halipot na pag-urulay.",

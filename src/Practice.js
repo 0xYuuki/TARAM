@@ -2,9 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder } from 'expo-audio';
 import { CORPUS, SCENARIOS } from './corpus';
+import { SourceLinks } from './Dictionary';
 import { useText } from './languageContext';
 import { ReferenceAudio } from './Learn';
-import { discardRecording } from './recording';
+import { discardRecording, readRecording } from './recording';
+import { cardMeaning, requestCorpus } from './reviewedCorpus';
+import { API_URL } from './sync';
 import { createTutor } from './tutor';
 import { getTutorProfile, TUTOR_PROFILES } from './tutorProfiles';
 import { Button, Heading, Icon, palette, styles } from './ui';
@@ -26,11 +29,40 @@ function Tutor({ track, tutorId, onTutorChange }) {
   const [scenario, setScenario] = useState('general');
   const [answer, setAnswer] = useState(null);
   const [speaking, setSpeaking] = useState(false);
+  const [pending, setPending] = useState(false);
+  const requestVersion = useRef(0);
 
-  function submit(value = query) {
+  useEffect(() => () => { requestVersion.current += 1; }, []);
+
+  async function submit(value = query) {
     if (!value.trim()) return;
+    const version = ++requestVersion.current;
     setQuery(value);
-    setAnswer(tutor.ask(value, track.id, scenario));
+    if (API_URL) {
+      setPending(true);
+      setAnswer(null);
+      try {
+        const result = await requestCorpus('/v1/corpus/tutor', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ track: track.id, message: value.trim() }),
+        });
+        if (version !== requestVersion.current) return;
+        if (result.kind === 'answer' && result.entry) {
+          setAnswer({ kind: 'reviewed', entry: result.entry });
+          return;
+        }
+        if (result.kind === 'clarify' && Array.isArray(result.choices)) {
+          setAnswer({ kind: 'reviewedChoices', choices: result.choices });
+          return;
+        }
+        if (result.kind === 'knowledge' && typeof result.answer === 'string') {
+          setAnswer(result);
+          return;
+        }
+      } catch { /* The existing labeled starter tutor works offline. */ }
+      finally { if (version === requestVersion.current) setPending(false); }
+    }
+    if (version === requestVersion.current) setAnswer(tutor.ask(value, track.id, scenario));
   }
 
   return (
@@ -59,7 +91,8 @@ function Tutor({ track, tutorId, onTutorChange }) {
       <View style={screen.chips}>
         {SCENARIOS.map(item => (
           <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: scenario === item.id }}
-            onPress={() => { setScenario(item.id); setAnswer(null); }} style={[screen.chip, scenario === item.id && styles.selected]}>
+            onPress={() => { requestVersion.current += 1; setPending(false); setScenario(item.id); setAnswer(null); }}
+            style={[screen.chip, scenario === item.id && styles.selected]}>
             <Text style={styles.caption}>{t(`scenario.${item.id}`)}</Text>
           </Pressable>
         ))}
@@ -72,7 +105,25 @@ function Tutor({ track, tutorId, onTutorChange }) {
           <Text style={styles.caption}>{t(prompt)}</Text>
         </Pressable>)}
       </View>
+      {pending && <Text accessibilityLiveRegion="polite" style={styles.caption}>{t('dictionaryLoading')}</Text>}
       {answer && <View style={screen.result} accessibilityLiveRegion="polite">
+        {answer.kind === 'reviewed' && <>
+          <Text style={styles.eyebrow}>{t('reviewedCorpus')}</Text>
+          <Text style={screen.phrase}>{answer.entry.expression}</Text>
+          <Text style={styles.body}>{answer.entry.meaning}</Text>
+          <SourceLinks sources={answer.entry.sources} />
+        </>}
+        {answer.kind === 'reviewedChoices' && <>
+          <Text style={styles.strong}>{t('clarify')}</Text>
+          {answer.choices.map(entry => <Button key={entry.id} kind="secondary" onPress={() => setAnswer({ kind: 'reviewed', entry })}>
+            {`${entry.expression} · ${entry.meaning}`}
+          </Button>)}
+        </>}
+        {answer.kind === 'knowledge' && <>
+          <Text style={styles.eyebrow}>{t('reviewedCorpus')}</Text>
+          <Text style={styles.body}>{answer.answer}</Text>
+          <SourceLinks sources={answer.sources} />
+        </>}
         {answer.kind === 'answer' && <>
           <Text style={styles.eyebrow}>{track.name.toUpperCase()} · {t('sample').toUpperCase()}</Text>
           <Text style={screen.phrase}>{answer.entry.expression}</Text>
@@ -101,6 +152,9 @@ function Pronunciation({ card }) {
   const [uri, setUri] = useState(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [recognitionAvailable, setRecognitionAvailable] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [transcript, setTranscript] = useState(null);
   const player = useAudioPlayer(uri);
   const playerStatus = useAudioPlayerStatus(player);
   const recordedUri = useRef(null);
@@ -118,6 +172,15 @@ function Pronunciation({ card }) {
       discardRecording(recordedUri.current);
     };
   }, [recorder]);
+
+  useEffect(() => {
+    if (!API_URL) return;
+    let active = true;
+    requestCorpus('/v1/speech/status').then(result => {
+      if (active) setRecognitionAvailable(result.available === true);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   async function toggleRecording() {
     if (busy) return;
@@ -149,6 +212,7 @@ function Pronunciation({ card }) {
       discardRecording(recordedUri.current);
       recordedUri.current = null;
       setUri(null);
+      setTranscript(null);
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
       if (!mounted.current) return;
@@ -175,18 +239,44 @@ function Pronunciation({ card }) {
     }
   }
 
+  async function recognize() {
+    if (!uri || transcribing) return;
+    setTranscribing(true);
+    setMessage('');
+    setTranscript(null);
+    try {
+      const body = await readRecording(uri, 6 * 1024 * 1024);
+      const result = await requestCorpus('/v1/speech/transcribe', {
+        method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body,
+      }, 45000);
+      if (typeof result.transcript !== 'string') throw new Error('Invalid transcript response');
+      if (mounted.current) setTranscript(result.transcript);
+    } catch {
+      if (mounted.current) setMessage('speechError');
+    } finally {
+      if (mounted.current) setTranscribing(false);
+    }
+  }
+
   return (
     <View style={styles.card}>
       <Heading title={t('pronunciation')} detail={t('pronunciationIntro')} />
       <Text style={screen.phrase}>{card.expression}</Text>
       <ReferenceAudio uri={card.audioUri} />
       <View style={screen.chips}>
-        <Button icon={recording ? 'square' : 'mic'} onPress={toggleRecording} disabled={busy}>{t(recording ? 'stopRecording' : 'record')}</Button>
+        <Button icon={recording ? 'square' : 'mic'} onPress={toggleRecording} disabled={busy || transcribing}>{t(recording ? 'stopRecording' : 'record')}</Button>
         {uri && !recording && <Button icon={playerStatus.playing ? 'pause' : 'play'} kind="secondary" onPress={togglePlayback}>
           {t(playerStatus.playing ? 'pause' : 'playMine')}
         </Button>}
       </View>
-      <Text style={styles.caption}>{t('recordingFootnote')}</Text>
+      {recognitionAvailable && uri && !recording && <Button icon="file-text" kind="secondary" onPress={recognize} disabled={transcribing}>
+        {t(transcribing ? 'transcribing' : 'transcribe')}
+      </Button>}
+      {transcript !== null && <View accessibilityLiveRegion="polite" style={screen.result}>
+        <Text style={styles.strong}>{t('speechTranscript')}</Text>
+        <Text style={styles.body}>{transcript || t('speechEmpty')}</Text>
+      </View>}
+      <Text style={styles.caption}>{t(recognitionAvailable ? 'speechConsent' : 'recordingFootnote')}</Text>
       {!!message && <Text accessibilityLiveRegion="polite" style={styles.status}>{t(message)}</Text>}
     </View>
   );
@@ -206,7 +296,7 @@ function Review({ cards, onReview }) {
     <View style={styles.card}>
       <View style={styles.row}><Icon name="repeat" color={palette.green} /><Text style={styles.strong}>{t('wordReview')}</Text></View>
       {card ? <>
-        <Text style={styles.body}>{t('reviewsDue', { count: cards.length, meaning: t(`concept.${card.conceptId}`) })}</Text>
+        <Text style={styles.body}>{t('reviewsDue', { count: cards.length, meaning: cardMeaning(t, card) })}</Text>
         {revealed ? <>
           <Text style={screen.phrase}>{card.expression}</Text>
           <View style={screen.chips}>

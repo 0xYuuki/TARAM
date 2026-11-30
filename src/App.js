@@ -3,10 +3,12 @@ import { ActivityIndicator, Image, Keyboard, Modal, Platform, Pressable, ScrollV
 import { randomUUID } from 'expo-crypto';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { CORPUS, getLesson, getTrack, resolveLessonId, TRACKS, UNITS } from './corpus';
+import { Dictionary } from './Dictionary';
 import { LanguageContext, useText } from './languageContext';
 import { Compare, LearnHome, Lesson } from './Learn';
 import { createTranslator, getLanguage, LANGUAGES } from './localization';
 import { Practice } from './Practice';
+import { useReviewedLessons } from './reviewedCorpus';
 import { acknowledge, addAttempt, pendingAttempts, recordReview, restoreProgress } from './progress';
 import { readProgress, writeProgress } from './storage';
 import { syncConfigured, uploadAttempts } from './sync';
@@ -52,7 +54,12 @@ function Progress({ progress, onSync, syncing, onRemove }) {
   const t = useText();
   const pending = pendingAttempts(progress).length;
   const completed = new Set(progress.attempts.map(attempt => attempt.lessonId)).size;
-  const offlineLessons = progress.offline.map(resolveLessonId).filter(Boolean);
+  const offlineLessons = progress.offline.map(id => {
+    const bundled = resolveLessonId(id);
+    if (bundled) return { id, track: bundled.track, title: t(bundled.unit.titleKey) };
+    const track = TRACKS.find(item => id.startsWith(`${item.id}-`));
+    return track && { id, track, title: progress.reviewedLessonTitles[id] ?? id };
+  }).filter(Boolean);
   const average = progress.attempts.length
     ? Math.round(progress.attempts.reduce((sum, attempt) => sum + attempt.correct / attempt.total, 0) / progress.attempts.length * 100)
     : 0;
@@ -68,7 +75,7 @@ function Progress({ progress, onSync, syncing, onRemove }) {
         <Text style={styles.strong}>{t('recentLessons')}</Text>
         {progress.attempts.length ? [...progress.attempts].reverse().slice(0, 5).map(attempt => {
           const lesson = resolveLessonId(attempt.lessonId);
-          const title = lesson ? t(lesson.unit.titleKey) : attempt.lessonId;
+          const title = lesson ? t(lesson.unit.titleKey) : progress.reviewedLessonTitles[attempt.lessonId] ?? attempt.lessonId;
           return (
             <View key={attempt.id} style={styles.row}>
               <View style={styles.rowText}>
@@ -82,9 +89,9 @@ function Progress({ progress, onSync, syncing, onRemove }) {
       </View>
       <View style={styles.card}>
         <Text style={styles.strong}>{t('offlineLessons')}</Text>
-        {offlineLessons.length ? offlineLessons.map(({ id, track, unit }) => (
+        {offlineLessons.length ? offlineLessons.map(({ id, track, title }) => (
           <View key={id} style={styles.row}>
-            <Text style={[styles.body, styles.rowText]}>{track.name} · {t(unit.titleKey)}</Text>
+            <Text style={[styles.body, styles.rowText]}>{track.name} · {title}</Text>
             <Button kind="secondary" onPress={() => onRemove(id)}>{t('remove')}</Button>
           </View>
         )) : <Text style={styles.body}>{t('emptyOffline')}</Text>}
@@ -183,8 +190,9 @@ function Shell() {
   }, [language.id]);
 
   const track = getTrack(progress?.trackId) ?? TRACKS[0];
-  const lessons = useMemo(() => UNITS.map(unit => getLesson(track.id, unit.id)), [track.id]);
-  const lesson = lessons.find(item => item.unitId === unitId);
+  const reviewed = useReviewedLessons(track);
+  const lessons = useMemo(() => [...UNITS.map(unit => getLesson(track.id, unit.id)), ...reviewed], [track.id, reviewed]);
+  const lesson = lessons.find(item => item.unitId === unitId) ?? lessons[0];
 
   function changeTab(next) {
     setNotice('');
@@ -193,7 +201,7 @@ function Shell() {
   }
 
   function startLesson(item) {
-    session.current = randomUUID();
+    session.current = { id: randomUUID(), lesson: item };
     if (!progress.trackId) void update(value => ({ ...value, trackId: track.id }));
     setUnitId(item.unitId);
     setNotice('');
@@ -201,14 +209,15 @@ function Shell() {
   }
 
   function completeLesson(results) {
-    if (!session.current) return;
+    const active = session.current;
+    if (!active) return;
     const correct = results.filter(item => item.correct).length;
     const attempt = {
-      id: session.current, trackId: track.id, lessonId: lesson.id,
-      corpusVersion: CORPUS.version, correct, total: results.length, completedAt: new Date().toISOString(),
+      id: active.id, trackId: active.lesson.track.id, lessonId: active.lesson.id,
+      corpusVersion: active.lesson.version ?? CORPUS.version, correct, total: results.length, completedAt: new Date().toISOString(),
     };
     session.current = null;
-    void update(value => addAttempt(value, attempt, results)).then(saved => {
+    void update(value => addAttempt(rememberLesson(value, active.lesson), attempt, results)).then(saved => {
       if (saved) void syncNow(false);
     });
     setResult(attempt);
@@ -216,7 +225,7 @@ function Shell() {
   }
 
   function saveOffline(item) {
-    void update(value => ({ ...value, trackId: item.track.id, offline: [...new Set([...value.offline, item.id])] })).then(saved => {
+    void update(value => ({ ...rememberLesson(value, item), trackId: item.track.id, offline: [...new Set([...value.offline, item.id])] })).then(saved => {
       if (saved) setNotice('offlineAvailable');
     });
   }
@@ -232,7 +241,8 @@ function Shell() {
 
   const completed = new Set(progress.attempts.map(attempt => attempt.lessonId));
   const now = Date.now();
-  const due = lessons.flatMap(item => item.cards).filter(card => progress.reviews[card.id]?.dueAt <= now);
+  const uniqueCards = new Map(lessons.flatMap(item => item.cards.map(card => [card.id, card])));
+  const due = [...uniqueCards.values()].filter(card => progress.reviews[card.id]?.dueAt <= now);
 
   const content = (
     <SafeAreaView style={screen.safe} edges={['top', 'bottom', 'left', 'right']}>
@@ -256,8 +266,10 @@ function Shell() {
           {saveError && <Text accessibilityLiveRegion="polite" style={styles.status}>{t('saveError')}</Text>}
           {tab === 'learn' && view === 'home' && <LearnHome track={track} lesson={lesson} lessons={lessons} offline={progress.offline} completed={completed}
             onStart={startLesson} onDownload={saveOffline} onCompare={() => { setNotice(''); setView('compare'); }}
+            onDictionary={() => { setNotice(''); setView('dictionary'); }}
             onTrack={id => { setNotice(''); void update(value => ({ ...value, trackId: id })); }} />}
-          {tab === 'learn' && view === 'lesson' && <Lesson key={session.current} lesson={lesson} onClose={() => setView('home')} onComplete={completeLesson} />}
+          {tab === 'learn' && view === 'lesson' && session.current && <Lesson key={session.current.id} lesson={session.current.lesson} onClose={() => setView('home')} onComplete={completeLesson} />}
+          {tab === 'learn' && view === 'dictionary' && <Dictionary track={track} onClose={() => setView('home')} />}
           {tab === 'learn' && view === 'compare' && <Compare onClose={() => setView('home')} />}
           {tab === 'learn' && view === 'result' && <View style={styles.card}>
             <Icon name="check-circle" size={36} color={palette.green} />
@@ -286,6 +298,11 @@ function Shell() {
     </SafeAreaView>
   );
   return <LanguageContext.Provider value={t}>{content}</LanguageContext.Provider>;
+}
+
+function rememberLesson(progress, lesson) {
+  if (!lesson.title) return progress;
+  return { ...progress, reviewedLessonTitles: { ...progress.reviewedLessonTitles, [lesson.id]: lesson.title } };
 }
 
 export default function App() {

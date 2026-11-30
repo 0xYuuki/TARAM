@@ -1,0 +1,117 @@
+import io
+import json
+import os
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from .corpus_ingest import prepare, project
+from .corpus_store import import_candidates, initialize_corpus, list_vocabulary, review, review_queue, save_lesson
+from .db import connect
+from .main import app
+from .speech import error_counts
+
+
+def smol(meaning, *targets, code='bik'):
+    return {'sl': 'en', 'tl': code, 'src': meaning, 'trgs': targets, 'is_source_orig': True}
+
+
+class CorpusTest(unittest.TestCase):
+    def setUp(self):
+        directory = self.enterContext(TemporaryDirectory())
+        self.root = Path(directory)
+        self.enterContext(patch.dict(os.environ, {'TARAM_DATABASE_URL': '', 'TARAM_SQLITE_PATH': str(self.root / 'test.sqlite3'),
+                                                'TARAM_ASR_MODEL_DIR': '', 'TARAM_NONCOMMERCIAL_RESEARCH': '0', 'TARAM_OLLAMA_MODEL': ''}))
+        self.client = self.enterContext(TestClient(app))
+
+    def prepare_smol(self):
+        input_path = self.root / 'en_bik.jsonl'
+        input_path.write_text('\n'.join(json.dumps(row) for row in (
+            smol('one', 'saro', ' SARO '), smol('two', 'duwa'), smol('three', 'tulo'), smol('four', 'apat', code='tgl'),
+        )) + '\n{malformed\n', encoding='utf-8')
+        manifest = self.root / 'smol.jsonl'
+        stats = prepare('smol', [input_path], manifest)
+        self.assertEqual(stats, {'rows': 5, 'invalid': 1, 'filtered': 1, 'duplicates': 1, 'candidates': 3})
+        return manifest.read_text(encoding='utf-8')
+
+    def test_vocabulary_review_dictionary_lesson_and_tutor(self):
+        manifest = self.prepare_smol()
+        with connect() as (db, mark):
+            initialize_corpus(db, mark)
+            self.assertEqual(import_candidates(db, mark, io.StringIO(manifest)), {'added': 3, 'existing': 0})
+            self.assertEqual(import_candidates(db, mark, io.StringIO(manifest)), {'added': 0, 'existing': 3})
+            pending = review_queue(db, mark, 'vocabulary', 10)
+        self.assertEqual(self.client.get('/v1/corpus/vocabulary?track=naga').json()['items'], [])
+        self.assertEqual(self.client.post('/v1/corpus/tutor', json={'track': 'naga', 'message': 'one'}).json(), {'kind': 'unsupported'})
+        with connect() as (db, mark):
+            for candidate in pending:
+                review(db, mark, candidate['id'], 'approved', 'test-reviewer', 'naga')
+            translations = list_vocabulary(db, mark, 'naga')
+            save_lesson(db, mark, 'corpus-counting', 'naga', 'Counting', 'Practice three numbers.', [item['id'] for item in translations])
+        response = self.client.get('/v1/corpus/vocabulary?track=naga&q=ONE').json()
+        self.assertEqual(response['items'][0]['expression'], 'saro')
+        self.assertEqual(response['items'][0]['sources'][0]['license'], 'CC-BY-4.0')
+        self.assertEqual(self.client.get('/v1/corpus/vocabulary?track=naga&limit=2').json()['nextOffset'], 2)
+        self.assertEqual(self.client.get('/v1/corpus/vocabulary?track=partido').json()['items'], [])
+        self.assertEqual(self.client.get('/v1/corpus/vocabulary?track=naga&q=%25').json()['items'], [])
+        answer = self.client.post('/v1/corpus/tutor', json={'track': 'naga', 'message': 'How do I say one?'}).json()
+        self.assertEqual(answer, {'kind': 'answer', 'entry': response['items'][0]})
+        self.assertEqual(self.client.get('/v1/corpus/lessons?track=naga').json()['lessons'][0]['cards'], translations)
+        with connect() as (db, mark):
+            review(db, mark, pending[0]['id'], 'rejected', 'test-reviewer', note='Retracted fixture')
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM corpus_reviews').fetchone()[0], 4)
+        self.assertEqual(self.client.get('/v1/corpus/lessons?track=naga').json(), {'lessons': []})
+
+    def test_manifest_failure_rolls_back(self):
+        manifest = self.prepare_smol()
+        corrupted = json.loads(manifest.splitlines()[1])
+        corrupted['locator'] = 'C:/private/speaker#1.1'
+        with self.assertRaisesRegex(ValueError, 'line 2'):
+            with connect() as (db, mark):
+                import_candidates(db, mark, io.StringIO(manifest.splitlines()[0] + '\n' + json.dumps(corrupted)))
+        with connect() as (db, mark):
+            self.assertEqual(review_queue(db, mark, 'vocabulary', 10), [])
+
+    def test_alpaca_requires_language_review_and_research_opt_in(self):
+        input_path = self.root / 'alpaca.json'
+        row = {'instruction': 'Hilingon asin ipaliwanag saro mahalagang tataramon', 'input': '',
+               'output': 'Saro asin duwa an mga halimbawa.'}
+        input_path.write_text(json.dumps([row, {**row, 'output': 'This is unrelated English.'}]), encoding='utf-8')
+        manifest = self.root / 'alpaca.jsonl'
+        self.assertEqual(prepare('alpaca', [input_path], manifest)['filtered'], 1)
+        request = {'track': 'naga', 'message': 'ipaliwanag mahalagang tataramon'}
+        with connect() as (db, mark), manifest.open(encoding='utf-8') as source:
+            import_candidates(db, mark, source)
+            knowledge = review_queue(db, mark, 'knowledge', 10)[0]
+        with patch.dict(os.environ, {'TARAM_NONCOMMERCIAL_RESEARCH': '1'}):
+            self.assertEqual(self.client.post('/v1/corpus/tutor', json=request).json(), {'kind': 'unsupported'})
+        with connect() as (db, mark):
+            review(db, mark, knowledge['id'], 'approved', 'test-reviewer')
+        self.assertEqual(self.client.post('/v1/corpus/tutor', json=request).json(), {'kind': 'unsupported'})
+        with patch.dict(os.environ, {'TARAM_NONCOMMERCIAL_RESEARCH': '1'}):
+            result = self.client.post('/v1/corpus/tutor', json=request).json()
+        self.assertEqual(result['answer'], row['output'])
+        self.assertEqual(result['sources'][0]['license'], 'CC-BY-NC-4.0')
+
+    def test_pld_projects_only_selected_metadata(self):
+        record = {'language': 'bcl', 'corpus_language': 'bcl', 'sentence': 'Saro.', 'text_is_prompt': False,
+                  'speech_type': 'read', 'duration': 1.5, 'source_file': 'fixture.wav', 'speaker_id': 'private-fixture'}
+        self.assertEqual(project('pld', record), [{'reference_text': 'Saro.', 'speech_type': 'read',
+                                                   'duration': 1.5, 'reference_kind': 'read_prompt'}])
+        for change in ({'language': 'eng'}, {'text_is_prompt': True}, {'text_is_prompt': 0}, {'duration': 'NaN'}):
+            self.assertEqual(project('pld', {**record, **change}), [])
+
+    def test_bad_api_requests_and_disabled_transcription(self):
+        self.assertEqual(self.client.get('/v1/corpus/vocabulary?track=tl').status_code, 422)
+        self.assertEqual(self.client.post('/v1/corpus/tutor', json={'track': 'naga', 'message': ' '}).status_code, 422)
+        self.assertEqual(self.client.get('/v1/speech/status').json(), {'available': False})
+        self.assertEqual(self.client.post('/v1/speech/transcribe').status_code, 503)
+        self.assertEqual(error_counts('SARO, duwá!', 'saro duwa\u0301'), (0, 2, 0, 9))
+        self.assertEqual(error_counts('saro', 'taro'), (1, 1, 1, 4))
+
+
+if __name__ == '__main__':
+    unittest.main()

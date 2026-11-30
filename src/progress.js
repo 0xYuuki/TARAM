@@ -13,6 +13,7 @@ export function createProgress() {
     offline: [],
     attempts: [],
     reviews: {},
+    reviewedLessonTitles: {},
     acknowledged: [],
     syncToken: null,
   };

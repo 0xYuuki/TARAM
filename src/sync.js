@@ -1,4 +1,4 @@
-const API_URL = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
+export const API_URL = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
 
 export const syncConfigured = Boolean(API_URL);
 

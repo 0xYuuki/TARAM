@@ -2,15 +2,18 @@ import hashlib
 import json
 import os
 import re
-import sqlite3
-from contextlib import asynccontextmanager, closing, contextmanager
-from pathlib import Path
+from contextlib import asynccontextmanager
 from typing import Literal
 from uuid import UUID
 
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+
+from .db import connect
+from .corpus_api import router as corpus_router
+from .corpus_store import initialize_corpus
+from .speech_api import router as speech_router
 
 
 CREATE_ATTEMPTS = """
@@ -48,31 +51,19 @@ class SyncRequest(BaseModel):
     attempts: list[LessonAttempt] = Field(min_length=1, max_length=100)
 
 
-@contextmanager
-def connect():
-    database_url = os.getenv("TARAM_DATABASE_URL")
-    if database_url:
-        import psycopg
-
-        with psycopg.connect(database_url, connect_timeout=5) as db:
-            yield db, "%s"
-        return
-
-    sqlite_path = os.getenv("TARAM_SQLITE_PATH", str(Path(__file__).with_name("progress.sqlite3")))
-    with closing(sqlite3.connect(sqlite_path, timeout=5)) as db, db:
-        yield db, "?"
-
-
 @asynccontextmanager
 async def initialize(_app):
     with connect() as (db, placeholder):
         if placeholder == "%s":
             db.execute("SELECT pg_advisory_xact_lock(860121)")
         db.execute(CREATE_ATTEMPTS)
+        initialize_corpus(db, placeholder)
     yield
 
 
-app = FastAPI(title="Taram progress API", lifespan=initialize)
+app = FastAPI(title="Taram API", lifespan=initialize)
+app.include_router(corpus_router)
+app.include_router(speech_router)
 origins = [origin.strip() for origin in os.getenv("TARAM_CORS_ORIGINS", "").split(",") if origin.strip()]
 if origins:
     app.add_middleware(

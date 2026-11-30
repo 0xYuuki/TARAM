@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { CORPUS, TRACKS, UNITS } from './corpus';
+import { SourceLinks } from './Dictionary';
 import { useText } from './languageContext';
+import { cardMeaning } from './reviewedCorpus';
 import { Button, Heading, Icon, IconButton, palette, styles } from './ui';
 
 export function ReferenceAudio({ uri, onPlayingChange }) {
@@ -44,9 +46,9 @@ export function ReferenceAudio({ uri, onPlayingChange }) {
   );
 }
 
-export function LearnHome({ track, lesson, lessons, offline, completed, onTrack, onDownload, onStart, onCompare }) {
+export function LearnHome({ track, lesson, lessons, offline, completed, onTrack, onDownload, onStart, onCompare, onDictionary }) {
   const t = useText();
-  const title = t(lesson.titleKey);
+  const title = lesson.title ?? t(lesson.titleKey);
 
   return (
     <>
@@ -58,7 +60,7 @@ export function LearnHome({ track, lesson, lessons, offline, completed, onTrack,
         </View>
         <Text style={screen.heroLabel}>{t('centralBikol').toUpperCase()} · {track.name.toUpperCase()}</Text>
         <Text accessibilityRole="header" style={screen.heroTitle}>{title}</Text>
-        <Text style={screen.heroDetail}>{t(lesson.introKey)}</Text>
+        <Text style={screen.heroDetail}>{lesson.description ?? t(lesson.introKey)}</Text>
         <Button style={screen.heroButton} kind="bright" icon="arrow-right" onPress={() => onStart(lesson)}>{t(completed.has(lesson.id) ? 'practiceAgain' : 'startLesson')}</Button>
       </View>
 
@@ -79,7 +81,7 @@ export function LearnHome({ track, lesson, lessons, offline, completed, onTrack,
 
       <Heading title={t('yourLessons')} />
       {lessons.map(item => {
-        const itemTitle = t(item.titleKey);
+        const itemTitle = item.title ?? t(item.titleKey);
         const saved = offline.includes(item.id);
         return (
           <View key={item.id} style={[styles.card, styles.row]}>
@@ -91,11 +93,12 @@ export function LearnHome({ track, lesson, lessons, offline, completed, onTrack,
                 <Text style={styles.caption}>{t('expressions', { count: item.cards.length })}{completed.has(item.id) ? ` · ${t('completed')}` : ''}</Text>
               </View>
             </Pressable>
-            <IconButton icon={saved ? 'check' : 'download'} label={t(saved ? 'savedOffline' : 'saveOffline', { lesson: itemTitle })}
-              selected={saved} disabled={saved} onPress={() => onDownload(item)} />
+            {item.cached !== false && <IconButton icon={saved ? 'check' : 'download'} label={t(saved ? 'savedOffline' : 'saveOffline', { lesson: itemTitle })}
+              selected={saved} disabled={saved} onPress={() => onDownload(item)} />}
           </View>
         );
       })}
+      <Button kind="secondary" icon="search" onPress={onDictionary}>{t('dictionary')}</Button>
       <Button kind="secondary" icon="layers" onPress={onCompare}>{t('compareTracks')}</Button>
       <Text style={styles.caption}>{t('prototypeNotice')}</Text>
     </>
@@ -118,7 +121,7 @@ export function Lesson({ lesson, onClose, onComplete }) {
   const [choice, setChoice] = useState(null);
   const [results, setResults] = useState([]);
   const card = lesson.cards[step];
-  const meaning = t(`concept.${card.conceptId}`);
+  const meaning = cardMeaning(t, card);
   const last = step === lesson.cards.length - 1;
   const answered = choice !== null;
   const nextLabel = last ? (quiz ? 'finishLesson' : 'startPractice') : 'continue';
@@ -177,6 +180,7 @@ export function Lesson({ lesson, onClose, onComplete }) {
           <Text style={styles.eyebrow}>{meaning.toUpperCase()}</Text>
           <Text accessibilityRole="header" style={screen.expression}>{card.expression}</Text>
           {card.usage && <Text style={styles.body}>{t(`usage.${card.conceptId}`)}</Text>}
+          {!!card.sources?.length && <SourceLinks sources={card.sources} />}
           <ReferenceAudio key={card.id} uri={card.audioUri} />
         </View>
       )}

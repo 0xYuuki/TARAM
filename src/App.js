@@ -265,7 +265,9 @@ function Shell() {
             <Text style={styles.body}>{t('reviewsScheduled')}</Text>
             <Button onPress={() => setView('home')}>{t('backToLearn')}</Button>
           </View>}
-          {tab === 'practice' && <Practice track={track} card={lesson.cards[0]} due={due} onReview={(id, correct) => { void update(value => recordReview(value, id, correct)); }} />}
+          {tab === 'practice' && <Practice track={track} card={lesson.cards[0]} due={due} tutorId={progress.tutorId}
+            onTutorChange={id => { if (id !== progress.tutorId) void update(value => ({ ...value, tutorId: id })); }}
+            onReview={(id, correct) => { void update(value => recordReview(value, id, correct)); }} />}
           {tab === 'progress' && <Progress progress={progress} syncing={syncing} onSync={() => { void syncNow(); }}
             onRemove={id => { void update(value => ({ ...value, offline: value.offline.filter(item => item !== id) })); }} />}
         </ScrollView>

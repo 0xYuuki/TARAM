@@ -67,6 +67,7 @@ export default {
   syncError: 'Dai nag-sync. Yaon pa sa device an mga praktis mo.',
   practiceIntro: 'Repasohon an mga tataramon, maghanap nin mga ekspresyon, asin magpraktis magtaram.',
   conversationTutor: 'Giya sa pakipag-olay',
+  chooseTutor: 'Pilia an tutor',
   tutorIntro: 'Maghanap nin ekspresyon sa diyalektong {track}.',
   tutorInput: 'Ekspresyon o hapot',
   tutorPlaceholder: 'Pano sabihon an marhay na aga?',

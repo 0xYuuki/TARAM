@@ -30,6 +30,16 @@ test('profiles keep their language, track, and progress and migrate older saves 
   assert.deepEqual(restored.attempts, existing.attempts);
 });
 
+test('the tutor choice persists independently of track and language, with Bulan as the fallback', () => {
+  const existing = { trackId: 'partido', appLanguage: 'tl' };
+  assert.equal(restoreProgress(existing).tutorId, 'bulan');
+  assert.equal(restoreProgress({ ...existing, tutorId: 'unknown' }).tutorId, 'bulan');
+  const restored = restoreProgress(JSON.parse(JSON.stringify({ ...existing, tutorId: 'haliya' })));
+  assert.equal(restored.tutorId, 'haliya');
+  assert.equal(restored.trackId, 'partido');
+  assert.equal(restored.appLanguage, 'tl');
+});
+
 test('the localized tutor prompts continue to use the selected Bikol track', () => {
   const tutor = createTutor(CORPUS, { includeDrafts: true });
   for (const { id } of LANGUAGES) {

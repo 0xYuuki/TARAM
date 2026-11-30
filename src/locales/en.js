@@ -67,6 +67,7 @@ export default {
   syncError: 'Could not sync. Your attempts are still available on this device.',
   practiceIntro: 'Review words, find expressions, and practice speaking.',
   conversationTutor: 'Conversation tutor',
+  chooseTutor: 'Choose a tutor',
   tutorIntro: 'Find an expression in {track}.',
   tutorInput: 'Expression or question',
   tutorPlaceholder: 'How do I say good morning?',

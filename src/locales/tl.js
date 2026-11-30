@@ -67,6 +67,7 @@ export default {
   syncError: 'Hindi nag-sync. Naka-save pa rin sa device ang mga pagsasanay mo.',
   practiceIntro: 'Magbalik-aral ng mga salita, maghanap ng mga pahayag, at magsanay magsalita.',
   conversationTutor: 'Gabay sa pag-uusap',
+  chooseTutor: 'Pumili ng tutor',
   tutorIntro: 'Maghanap ng pahayag sa diyalektong {track}.',
   tutorInput: 'Pahayag o tanong',
   tutorPlaceholder: 'Paano sabihin ang magandang umaga?',

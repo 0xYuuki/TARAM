@@ -6,17 +6,22 @@ import { useText } from './languageContext';
 import { ReferenceAudio } from './Learn';
 import { discardRecording } from './recording';
 import { createTutor } from './tutor';
+import { getTutorProfile, TUTOR_PROFILES } from './tutorProfiles';
 import { Button, Heading, Icon, palette, styles } from './ui';
 
 const tutor = createTutor(CORPUS, { includeDrafts: true });
 const prompts = ['promptMorning', 'promptExcuse', 'promptMarket'];
-const bulanArtwork = require('../assets/bulan-avatar.png');
+const tutorArtwork = {
+  bulan: require('../assets/bulan-avatar.png'),
+  haliya: require('../assets/haliya-avatar.png'),
+};
 const avatarSize = 56;
-// The approved 1536 × 1024 artwork has two 576 px portrait tiles on the same row.
+// Each 1536 × 1024 avatar sheet has two 576 px portrait tiles on the same row.
 const avatarScale = avatarSize / 576;
 
-function Tutor({ track }) {
+function Tutor({ track, tutorId, onTutorChange }) {
   const t = useText();
+  const profile = getTutorProfile(tutorId);
   const [query, setQuery] = useState('');
   const [scenario, setScenario] = useState('general');
   const [answer, setAnswer] = useState(null);
@@ -32,12 +37,24 @@ function Tutor({ track }) {
     <View style={styles.card}>
       <View style={styles.row}>
         <View aria-hidden style={screen.avatarFrame}>
-          <Image testID="bulan-avatar" source={bulanArtwork} style={[screen.avatarArtwork, speaking && screen.speakingArtwork]} />
+          <Image testID="tutor-avatar" source={tutorArtwork[profile.id]} style={[screen.avatarArtwork, speaking && screen.speakingArtwork]} />
         </View>
         <View style={styles.rowText}>
           <Text style={styles.eyebrow}>{t('conversationTutor')}</Text>
-          <Heading title="Bulan" detail={t('tutorIntro', { track: track.name })} />
+          <Heading title={profile.name} detail={t('tutorIntro', { track: track.name })} />
         </View>
+      </View>
+      <View accessibilityRole="radiogroup" accessibilityLabel={t('chooseTutor')} style={screen.tutorChoices}>
+        {TUTOR_PROFILES.map(option => {
+          const selected = option.id === profile.id;
+          return (
+            <Pressable key={option.id} accessibilityRole="radio" aria-checked={selected} onPress={() => onTutorChange(option.id)}
+              style={({ pressed }) => [screen.tutorChoice, selected && styles.selected, pressed && styles.pressed]}>
+              {selected && <Icon name="check" size={16} color={palette.green} />}
+              <Text style={styles.strong}>{option.name}</Text>
+            </Pressable>
+          );
+        })}
       </View>
       <View style={screen.chips}>
         {SCENARIOS.map(item => (
@@ -202,14 +219,14 @@ function Review({ cards, onReview }) {
   );
 }
 
-export function Practice({ track, card, due, onReview }) {
+export function Practice({ track, card, due, tutorId, onTutorChange, onReview }) {
   const t = useText();
 
   return (
     <>
       <Heading title={t('practice')} detail={t('practiceIntro')} />
       <Review cards={due} onReview={onReview} />
-      <Tutor key={track.id} track={track} />
+      <Tutor key={track.id} track={track} tutorId={tutorId} onTutorChange={onTutorChange} />
       <Pronunciation key={card.id} card={card} />
     </>
   );
@@ -219,6 +236,8 @@ const screen = StyleSheet.create({
   avatarFrame: { width: avatarSize, height: avatarSize, borderRadius: 12, overflow: 'hidden', backgroundColor: '#F8E8CE' },
   avatarArtwork: { position: 'absolute', width: 1536 * avatarScale, height: 1024 * avatarScale, left: -169 * avatarScale, top: -240 * avatarScale },
   speakingArtwork: { left: -793 * avatarScale },
+  tutorChoices: { flexDirection: 'row', gap: 7 },
+  tutorChoice: { flex: 1, minHeight: 44, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 5, borderWidth: 1, borderColor: palette.line, borderRadius: 12, paddingHorizontal: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7 },
   chip: { minHeight: 44, borderWidth: 1, borderColor: palette.line, borderRadius: 12, paddingHorizontal: 11, justifyContent: 'center' },
   input: { paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: '#A5B3A7', borderRadius: 12, minHeight: 49, fontSize: 16, color: palette.ink },

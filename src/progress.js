@@ -1,15 +1,30 @@
 import { getLessonId, getTrack, UNITS } from './corpus.js';
 import { getLanguage } from './localization.js';
+import { getTutorProfile } from './tutorProfiles.js';
 
 const DAY = 24 * 60 * 60 * 1000;
 const REVIEW_INTERVALS = [1, 3, 7, 14, 30];
 
 export function createProgress() {
-  return { appLanguage: getLanguage().id, trackId: null, offline: [], attempts: [], reviews: {}, acknowledged: [], syncToken: null };
+  return {
+    appLanguage: getLanguage().id,
+    tutorId: getTutorProfile().id,
+    trackId: null,
+    offline: [],
+    attempts: [],
+    reviews: {},
+    acknowledged: [],
+    syncToken: null,
+  };
 }
 
 export function restoreProgress(stored) {
-  const state = { ...createProgress(), ...stored, appLanguage: getLanguage(stored?.appLanguage).id };
+  const state = {
+    ...createProgress(),
+    ...stored,
+    appLanguage: getLanguage(stored?.appLanguage).id,
+    tutorId: getTutorProfile(stored?.tutorId).id,
+  };
   // Older versions saved the first unit under its track ID.
   const offline = state.offline.map(id => getTrack(id) ? getLessonId(id, UNITS[0].id) : id);
   return { ...state, offline: [...new Set(offline)] };

@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "Taram",
+    "slug": "taram-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F7F5EF",
+    "android": {
+      "package": "org.taram.mobile"
+    },
+    "web": {
+      "bundler": "metro",
+      "name": "Taram",
+      "shortName": "Taram"
+    },
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Allow Taram to record your pronunciation practice."
+        }
+      ],
+      "expo-sqlite"
+    ]
+  }
+}

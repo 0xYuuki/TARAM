@@ -5,14 +5,20 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
+    "icon": "./assets/taram-wordmark.png",
     "backgroundColor": "#F7F5EF",
     "android": {
-      "package": "org.taram.mobile"
+      "package": "org.taram.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/taram-icon-foreground.png",
+        "backgroundColor": "#FDF7F0"
+      }
     },
     "web": {
       "bundler": "metro",
       "name": "Taram",
-      "shortName": "Taram"
+      "shortName": "Taram",
+      "favicon": "./assets/taram-icon-foreground.png"
     },
     "plugins": [
       [

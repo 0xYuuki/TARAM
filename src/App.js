@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Keyboard, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { CORPUS, getLesson, getTrack, resolveLessonId, TRACKS, UNITS } from './corpus';
@@ -17,6 +17,8 @@ const TABS = [
   { id: 'practice', icon: 'message-circle' },
   { id: 'progress', icon: 'bar-chart-2' },
 ];
+
+const wordmark = require('../assets/taram-wordmark.png');
 
 function LanguagePicker({ visible, current, onSelect, onClose }) {
   const t = useText();
@@ -236,8 +238,11 @@ function Shell() {
     <SafeAreaView style={screen.safe} edges={['top', 'bottom', 'left', 'right']}>
       <View style={screen.shell}>
         <View style={screen.header}>
-          <View style={screen.brandMark}><Icon name="message-square" size={20} color="#F6F7DE" /></View>
-          <Text style={screen.brand}>Taram</Text>
+          <View style={screen.brand}>
+            <View style={screen.wordmarkFrame}>
+              <Image source={wordmark} accessible accessibilityLabel="Taram" style={screen.wordmarkImage} />
+            </View>
+          </View>
           <View style={screen.headerTrack}><Icon name="map-pin" size={14} color={palette.green} /><Text style={screen.headerTrackText}>{track.name}</Text></View>
           <Pressable accessibilityRole="button" accessibilityLabel={t('currentLanguage', { language: language.label })}
             aria-expanded={languageOpen} onPress={() => { Keyboard.dismiss(); setLanguageOpen(true); }}
@@ -289,9 +294,11 @@ const screen = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Platform.OS === 'web' ? '#E9ECE4' : palette.canvas },
   loading: { alignItems: 'center', justifyContent: 'center', gap: 12, padding: 20, flex: 1, backgroundColor: palette.canvas },
   shell: { width: '100%', maxWidth: 560, alignSelf: 'center', flex: 1, backgroundColor: palette.canvas },
-  header: { height: 68, paddingHorizontal: 19, alignItems: 'center', flexDirection: 'row', gap: 9 },
-  brandMark: { width: 37, height: 37, borderRadius: 11, backgroundColor: palette.forest, alignItems: 'center', justifyContent: 'center' },
-  brand: { color: palette.ink, flex: 1, fontWeight: '900', fontSize: 26, letterSpacing: -0.9 },
+  header: { height: 68, paddingHorizontal: 19, alignItems: 'center', flexDirection: 'row', gap: 9, backgroundColor: '#FDF7F0' },
+  brand: { flex: 1, minWidth: 0 },
+  // The approved square artwork has a wide cream margin around the lettering.
+  wordmarkFrame: { width: 109, height: 28, overflow: 'hidden' },
+  wordmarkImage: { width: 124, height: 124, left: -8, top: -49, position: 'absolute' },
   headerTrack: { flexDirection: 'row', gap: 5, alignItems: 'center', backgroundColor: palette.mint, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6 },
   headerTrackText: { color: palette.green, fontWeight: '700', fontSize: 13 },
   languageButton: { minHeight: 44, flexDirection: 'row', gap: 5, alignItems: 'center', paddingHorizontal: 8, borderRadius: 12, borderWidth: 1, borderColor: palette.line },

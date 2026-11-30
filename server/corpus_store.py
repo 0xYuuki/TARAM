@@ -235,6 +235,38 @@ def list_vocabulary(db, mark, track, term='', limit=50, offset=0):
     return [translation_result(db, mark, row) for row in rows]
 
 
+def set_vocabulary_preview(db, mark, enabled):
+    if enabled:
+        query(db, mark, '''INSERT INTO corpus_vocabulary_preview VALUES ('smol', ?, ?)
+            ON CONFLICT (source_id) DO UPDATE SET source_revision = excluded.source_revision, enabled_at = excluded.enabled_at
+            WHERE corpus_vocabulary_preview.source_revision <> excluded.source_revision''',
+              (SOURCES['smol']['revision'], datetime.now(UTC).isoformat()))
+    else:
+        query(db, mark, "DELETE FROM corpus_vocabulary_preview WHERE source_id = 'smol'")
+
+
+def vocabulary_preview_enabled(db, mark):
+    return query(db, mark, "SELECT 1 FROM corpus_vocabulary_preview WHERE source_id = 'smol' AND source_revision = ?",
+                 (SOURCES['smol']['revision'],)).fetchone() is not None
+
+
+def list_vocabulary_preview(db, mark, term, limit, offset):
+    rows = query(db, mark, '''SELECT c.id, c.content, s.title, s.url, s.license, s.license_url, c.source_revision
+        FROM corpus_candidates c JOIN corpus_sources s ON s.id = c.source_id
+        JOIN corpus_vocabulary_preview p ON p.source_id = c.source_id AND p.source_revision = c.source_revision
+        WHERE c.source_id = 'smol' AND c.kind = 'vocabulary' AND c.status = 'pending' AND s.visibility = 'public' ''').fetchall()
+    term = normalize(term)
+    items = []
+    for candidate_id, data, *reference in rows:
+        item = json.loads(data)
+        if term in normalize(item['expression']) or term in normalize(item['meaning']):
+            items.append({'id': candidate_id, 'expression': item['expression'], 'meaning': item['meaning'],
+                          'meaningLanguage': item['translation_language'], 'validationStatus': 'pending',
+                          'sources': [source_result(reference)]})
+    items.sort(key=lambda item: (normalize(item['expression']), normalize(item['meaning']), item['id']))
+    return items[offset:offset + limit], len(items)
+
+
 def save_lesson(db, mark, key, track, title, description, item_ids):
     if not LESSON_ID.fullmatch(key) or len(key) > 65 or track not in ('shared', *TRACKS):
         raise ValueError('Invalid lesson ID or track')

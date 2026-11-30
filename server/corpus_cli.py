@@ -3,7 +3,8 @@ import json
 from pathlib import Path
 
 from .corpus_ingest import SOURCES, prepare, prepare_pld_export
-from .corpus_store import TRACKS, get_candidate, import_candidates, initialize_corpus, list_vocabulary, review, review_queue, save_lesson
+from .corpus_store import (TRACKS, get_candidate, import_candidates, initialize_corpus, list_vocabulary, review, review_queue,
+                           save_lesson, set_vocabulary_preview, vocabulary_preview_enabled)
 from .db import connect
 
 
@@ -39,6 +40,8 @@ def arguments():
     vocabulary = commands.add_parser('vocabulary')
     vocabulary.add_argument('--track', choices=TRACKS, default='naga')
     vocabulary.add_argument('--query', default='')
+    preview = commands.add_parser('vocabulary-preview', help='Control the project-authorized SMOL preview on this database')
+    preview.add_argument('action', choices=('enable', 'disable', 'status'))
     lesson = commands.add_parser('lesson')
     lesson.add_argument('id', help='Stable lesson ID starting with corpus-')
     lesson.add_argument('translation_ids', nargs='+')
@@ -89,6 +92,10 @@ def execute(db, mark, args):
         return review(db, mark, args.id, args.decision, args.reviewer, args.track, args.note)
     if args.command == 'vocabulary':
         return list_vocabulary(db, mark, args.track, args.query)
+    if args.command == 'vocabulary-preview':
+        if args.action != 'status':
+            set_vocabulary_preview(db, mark, args.action == 'enable')
+        return {'enabled': vocabulary_preview_enabled(db, mark)}
     save_lesson(db, mark, args.id, args.track, args.title, args.description, args.translation_ids)
     return {'lesson': args.id, 'items': len(args.translation_ids)}
 

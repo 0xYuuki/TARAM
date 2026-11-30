@@ -57,6 +57,15 @@ python -m server.corpus_cli import local-data/downloads/pld-export.jsonl
 
 The local SMOL and Alpaca exports matched the candidates already staged from the source snapshots. The Naga export added 100 verified FLAC recordings and their metadata. Together with the 86 test-shard metadata records, the local database has 186 PLD candidates. The Naga clips came from the training split. Use a held-out or independent reviewed set to evaluate speech recognition.
 
+### Enable the local Dictionary preview
+
+```powershell
+$env:TARAM_SQLITE_PATH = 'local-data/corpus.sqlite3'
+python -m server.corpus_cli vocabulary-preview enable
+```
+
+This project-level decision lets the Dictionary show the pending, CC BY 4.0 SMOL entries under **Imported words**, with source links. It records the authorized snapshot in the selected database and leaves individual review decisions untouched. Learners can switch to **Reviewed words** to see verified entries for their selected track. Rejected entries are removed from the preview. Lessons and tutor responses still use approved material. Use `vocabulary-preview status` to check the setting and `vocabulary-preview disable` to remove it before sharing that database with a deployment that should serve reviewed content only.
+
 ## Review and publish
 
 ```powershell

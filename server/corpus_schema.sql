@@ -19,6 +19,12 @@ CREATE TABLE IF NOT EXISTS corpus_candidates (
     track TEXT CHECK (track IN ('shared', 'canaman', 'naga', 'partido'))
 );
 
+CREATE TABLE IF NOT EXISTS corpus_vocabulary_preview (
+    source_id TEXT PRIMARY KEY REFERENCES corpus_sources(id),
+    source_revision TEXT NOT NULL,
+    enabled_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS corpus_reviews (
     id TEXT PRIMARY KEY,
     candidate_id TEXT NOT NULL REFERENCES corpus_candidates(id),

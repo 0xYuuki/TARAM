@@ -10,7 +10,8 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from .corpus_ingest import prepare, prepare_pld_export, project
-from .corpus_store import AUDIO_SCHEMA, import_candidates, initialize_corpus, list_vocabulary, review, review_queue, save_lesson
+from .corpus_store import (AUDIO_SCHEMA, import_candidates, initialize_corpus, list_vocabulary, review, review_queue,
+                           save_lesson, set_vocabulary_preview)
 from .db import connect
 from .main import app
 from .speech import error_counts
@@ -75,6 +76,29 @@ class CorpusTest(unittest.TestCase):
                 import_candidates(db, mark, io.StringIO(manifest.splitlines()[0] + '\n' + json.dumps(corrupted)))
         with connect() as (db, mark):
             self.assertEqual(review_queue(db, mark, 'vocabulary', 10), [])
+
+    def test_project_preview_does_not_change_language_review(self):
+        manifest = self.prepare_smol()
+        path = '/v1/corpus/vocabulary?track=naga'
+        with connect() as (db, mark):
+            import_candidates(db, mark, io.StringIO(manifest))
+        self.assertFalse(self.client.get(path + '&view=preview').json()['previewAvailable'])
+        with connect() as (db, mark):
+            set_vocabulary_preview(db, mark, True)
+        self.assertEqual(self.client.get(path).json()['items'], [])
+        page = self.client.get(path + '&view=auto&limit=2').json()
+        self.assertEqual((page['view'], page['total'], page['nextOffset']), ('preview', 3, 2))
+        item = self.client.get(path + '&view=preview&q=ONE').json()['items'][0]
+        self.assertEqual((item['expression'], item['validationStatus'], item['sources'][0]['license']), ('saro', 'pending', 'CC-BY-4.0'))
+        self.assertEqual(self.client.post('/v1/corpus/tutor', json={'track': 'naga', 'message': 'one'}).json(), {'kind': 'unsupported'})
+        self.assertEqual(self.client.get('/v1/corpus/lessons?track=naga').json(), {'lessons': []})
+        with connect() as (db, mark):
+            self.assertEqual(db.execute('SELECT count(*) FROM corpus_reviews').fetchone()[0], 0)
+            review(db, mark, item['id'], 'rejected', 'test-reviewer')
+        self.assertEqual(self.client.get(path + '&view=preview&q=one').json()['items'], [])
+        with connect() as (db, mark):
+            set_vocabulary_preview(db, mark, False)
+        self.assertFalse(self.client.get(path + '&view=auto').json()['previewAvailable'])
 
     def test_alpaca_requires_language_review_and_research_opt_in(self):
         input_path = self.root / 'alpaca.json'

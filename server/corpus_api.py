@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from .corpus_store import list_lessons, list_vocabulary
+from .corpus_store import list_lessons, list_vocabulary, list_vocabulary_preview, vocabulary_preview_enabled
 from .db import connect
 from .rag import generate, retrieve
 
@@ -22,10 +22,17 @@ class TutorRequest(BaseModel):
 @router.get('/vocabulary')
 def vocabulary(track: Track, q: Annotated[str, Query(max_length=160)] = '',
                limit: Annotated[int, Query(ge=1, le=100)] = 30,
-               offset: Annotated[int, Query(ge=0, le=20_000)] = 0):
+               offset: Annotated[int, Query(ge=0, le=20_000)] = 0,
+               view: Literal['auto', 'reviewed', 'preview'] = 'reviewed'):
     with connect() as (db, mark):
+        available = vocabulary_preview_enabled(db, mark)
+        if available and view in ('auto', 'preview'):
+            items, total = list_vocabulary_preview(db, mark, q, limit, offset)
+            return {'items': items, 'nextOffset': offset + limit if offset + limit < total else None,
+                    'view': 'preview', 'previewAvailable': True, 'total': total}
         items = list_vocabulary(db, mark, track, q, limit + 1, offset)
-    return {'items': items[:limit], 'nextOffset': offset + limit if len(items) > limit else None}
+    return {'items': items[:limit], 'nextOffset': offset + limit if len(items) > limit else None,
+            'view': 'reviewed', 'previewAvailable': available}
 
 
 @router.get('/lessons')

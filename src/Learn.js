@@ -1,15 +1,22 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { CORPUS, TRACKS, UNITS } from './corpus';
 import { useText } from './languageContext';
 import { Button, Heading, Icon, IconButton, palette, styles } from './ui';
 
-export function ReferenceAudio({ uri }) {
+export function ReferenceAudio({ uri, onPlayingChange }) {
   const t = useText();
   const player = useAudioPlayer(uri, { downloadFirst: true });
   const status = useAudioPlayerStatus(player);
   const [error, setError] = useState(false);
+  const playing = Boolean(uri && status.playing);
+
+  useEffect(() => {
+    if (!onPlayingChange) return;
+    onPlayingChange(playing);
+    if (playing) return () => onPlayingChange(false);
+  }, [onPlayingChange, playing]);
 
   if (!uri) return <Text style={styles.caption}>{t('referenceAudioPending')}</Text>;
 

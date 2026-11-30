@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AudioModule, RecordingPresets, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, useAudioRecorder } from 'expo-audio';
 import { CORPUS, SCENARIOS } from './corpus';
 import { useText } from './languageContext';
@@ -10,12 +10,17 @@ import { Button, Heading, Icon, palette, styles } from './ui';
 
 const tutor = createTutor(CORPUS, { includeDrafts: true });
 const prompts = ['promptMorning', 'promptExcuse', 'promptMarket'];
+const bulanArtwork = require('../assets/bulan-avatar.png');
+const avatarSize = 56;
+// The approved 1536 × 1024 artwork has two 576 px portrait tiles on the same row.
+const avatarScale = avatarSize / 576;
 
 function Tutor({ track }) {
   const t = useText();
   const [query, setQuery] = useState('');
   const [scenario, setScenario] = useState('general');
   const [answer, setAnswer] = useState(null);
+  const [speaking, setSpeaking] = useState(false);
 
   function submit(value = query) {
     if (!value.trim()) return;
@@ -25,7 +30,15 @@ function Tutor({ track }) {
 
   return (
     <View style={styles.card}>
-      <Heading title={t('conversationTutor')} detail={t('tutorIntro', { track: track.name })} />
+      <View style={styles.row}>
+        <View aria-hidden style={screen.avatarFrame}>
+          <Image testID="bulan-avatar" source={bulanArtwork} style={[screen.avatarArtwork, speaking && screen.speakingArtwork]} />
+        </View>
+        <View style={styles.rowText}>
+          <Text style={styles.eyebrow}>{t('conversationTutor')}</Text>
+          <Heading title="Bulan" detail={t('tutorIntro', { track: track.name })} />
+        </View>
+      </View>
       <View style={screen.chips}>
         {SCENARIOS.map(item => (
           <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected: scenario === item.id }}
@@ -47,7 +60,7 @@ function Tutor({ track }) {
           <Text style={styles.eyebrow}>{track.name.toUpperCase()} · {t('sample').toUpperCase()}</Text>
           <Text style={screen.phrase}>{answer.entry.expression}</Text>
           {answer.entry.usage && <Text style={styles.body}>{t(`usage.${answer.entry.conceptId}`)}</Text>}
-          <ReferenceAudio key={answer.entry.id} uri={answer.entry.audioUri} />
+          <ReferenceAudio key={answer.entry.id} uri={answer.entry.audioUri} onPlayingChange={setSpeaking} />
         </>}
         {answer.kind === 'clarify' && <>
           <Text style={styles.strong}>{t('clarify')}</Text>
@@ -203,6 +216,9 @@ export function Practice({ track, card, due, onReview }) {
 }
 
 const screen = StyleSheet.create({
+  avatarFrame: { width: avatarSize, height: avatarSize, borderRadius: 12, overflow: 'hidden', backgroundColor: '#F8E8CE' },
+  avatarArtwork: { position: 'absolute', width: 1536 * avatarScale, height: 1024 * avatarScale, left: -169 * avatarScale, top: -240 * avatarScale },
+  speakingArtwork: { left: -793 * avatarScale },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7 },
   chip: { minHeight: 44, borderWidth: 1, borderColor: palette.line, borderRadius: 12, paddingHorizontal: 11, justifyContent: 'center' },
   input: { paddingHorizontal: 12, paddingVertical: 10, borderWidth: 1, borderColor: '#A5B3A7', borderRadius: 12, minHeight: 49, fontSize: 16, color: palette.ink },

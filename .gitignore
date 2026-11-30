@@ -40,4 +40,7 @@ ios/
 *.tar.gz
 *.7z
 alpaca_bicolano.json
+audio_metadata.csv
+bikol_alpaca.csv
+bikol_vocabulary.csv
 speaker_metadata*.csv

@@ -5,7 +5,7 @@ import math
 import re
 import unicodedata
 from collections import Counter
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
 
 
@@ -32,6 +32,10 @@ CONTACT = re.compile(r'https?://|\bwww\.|\b[^\s@]+@[^\s@]+\.[a-z]{2,}\b|(?:\+63|
 REVISION = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}')
 LOCATOR = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,150}#[1-9][0-9]*\.[1-9][0-9]*')
 PLD_COLUMNS = {'language', 'sentence', 'text_is_prompt', 'speech_type', 'duration', 'source_file'}
+PLD_EXPORT_REVISION = 'local-naga-export-v1'
+PLD_EXPORT_COLUMNS = {'audio_path', 'sentence', 'dialect', 'duration'}
+PLD_EXPORT_DIALECTS = {'bicol - naga', 'bicolano - naga', 'bicolano - naga city'}
+PLD_EXPORT_AUDIO = re.compile(r'[0-9a-f]{64}\.flac')
 
 
 def clean(value, maximum, *, optional=False, digits=False):
@@ -137,10 +141,13 @@ def parquet_rows(path, columns):
 
 def read_rows(source, path):
     if source == 'smol':
-        if path.name != 'en_bik.jsonl':
-            raise ValueError('SMOL expects the documented Gatitos en_bik.jsonl subset')
+        if path.name not in ('en_bik.jsonl', 'bikol_vocabulary.jsonl'):
+            raise ValueError('SMOL expects the Gatitos en_bik.jsonl subset or its bikol_vocabulary.jsonl export')
         yield from json_lines(path)
     elif source == 'alpaca':
+        if path.suffix.lower() == '.jsonl':
+            yield from json_lines(path)
+            return
         with path.open(encoding='utf-8-sig') as file:
             rows = json.load(file)
         if not isinstance(rows, list):
@@ -195,12 +202,74 @@ def candidates(source, paths, revision, stats):
 
 def prepare(source, paths, output: Path, revision=None):
     stats = Counter(rows=0, invalid=0, filtered=0, duplicates=0, candidates=0)
+    return write_manifest(candidates(source, paths, revision or SOURCES[source]['revision'], stats), output, stats)
+
+
+def pld_export_rows(path, asset_dir, stats):
+    source_root = path.parent.resolve()
+    seen = set()
+    with path.open(encoding='utf-8-sig', newline='') as stream:
+        rows = csv.DictReader(stream)
+        if not PLD_EXPORT_COLUMNS.issubset(rows.fieldnames or []):
+            raise ValueError('PLD export CSV is missing audio_path, sentence, dialect, or duration')
+        for line, row in enumerate(rows, start=2):
+            stats['rows'] += 1
+            try:
+                if normalize(row['dialect'] or '') not in PLD_EXPORT_DIALECTS:
+                    stats['filtered'] += 1
+                    continue
+                duration = float(row['duration'])
+                reference = clean(row['sentence'], 750, digits=True)
+                if not math.isfinite(duration) or not 0.3 <= duration <= 30 or CONTACT.search(reference):
+                    stats['filtered'] += 1
+                    continue
+                filename = PurePosixPath(row['audio_path'].replace('\\', '/'))
+                if not re.fullmatch(r'bikol_[0-9]{5}\.flac', filename.name):
+                    raise ValueError('Invalid PLD export clip name')
+                audio = (source_root / 'audio' / filename.name).resolve()
+                if not audio.is_relative_to(source_root / 'audio') or not 4 < audio.stat().st_size <= 6 * 1024 * 1024:
+                    raise ValueError('Invalid PLD export clip location or size')
+                data = audio.read_bytes()
+                if not data.startswith(b'fLaC'):
+                    raise ValueError('Invalid PLD export audio format')
+            except (OSError, ValueError, TypeError, AttributeError):
+                stats['invalid'] += 1
+                continue
+            asset = hashlib.sha256(data).hexdigest() + '.flac'
+            if asset in seen:
+                stats['duplicates'] += 1
+                continue
+            seen.add(asset)
+            cache = asset_dir / asset
+            if not cache.exists() or cache.read_bytes() != data:
+                with NamedTemporaryFile(dir=asset_dir, delete=False) as file:
+                    file.write(data)
+                    temporary = Path(file.name)
+                try:
+                    temporary.replace(cache)
+                finally:
+                    temporary.unlink(missing_ok=True)
+            stats['candidates'] += 1
+            yield {'id': fingerprint('pld', PLD_EXPORT_REVISION, asset), 'source': 'pld', 'revision': PLD_EXPORT_REVISION,
+                   'locator': f'audio_metadata.csv#{line}.1', 'kind': 'audio', 'language': 'bcl',
+                   'content': {'reference_text': reference, 'duration': duration, 'speech_type': 'unspecified',
+                               'reference_kind': 'read_prompt', 'local_audio': asset}}
+
+
+def prepare_pld_export(path, output):
+    stats = Counter(rows=0, invalid=0, filtered=0, duplicates=0, candidates=0)
+    asset_dir = output.parent / 'audio'
+    asset_dir.mkdir(parents=True, exist_ok=True)
+    return write_manifest(pld_export_rows(path, asset_dir, stats), output, stats)
+
+
+def write_manifest(records, output, stats):
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
     try:
         with NamedTemporaryFile(mode='w', encoding='utf-8', newline='\n', dir=output.parent, delete=False) as stream:
             temporary = Path(stream.name)
-            for candidate in candidates(source, paths, revision or SOURCES[source]['revision'], stats):
+            for candidate in records:
                 stream.write(json.dumps(candidate, ensure_ascii=False, separators=(',', ':')) + '\n')
         temporary.replace(output)
     finally:

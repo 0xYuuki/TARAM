@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS audio_recordings (
     candidate_id TEXT PRIMARY KEY REFERENCES corpus_candidates(id),
     reference_text TEXT NOT NULL,
     duration_seconds REAL NOT NULL CHECK (duration_seconds > 0),
-    speech_type TEXT NOT NULL CHECK (speech_type IN ('read', 'isolated', 'digits')),
+    speech_type TEXT NOT NULL CHECK (speech_type IN ('read', 'isolated', 'digits', 'unspecified')),
     reference_kind TEXT NOT NULL CHECK (reference_kind = 'read_prompt')
 );
 

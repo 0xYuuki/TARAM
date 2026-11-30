@@ -2,7 +2,7 @@ import argparse
 import json
 from pathlib import Path
 
-from .corpus_ingest import SOURCES, prepare
+from .corpus_ingest import SOURCES, prepare, prepare_pld_export
 from .corpus_store import TRACKS, get_candidate, import_candidates, initialize_corpus, list_vocabulary, review, review_queue, save_lesson
 from .db import connect
 
@@ -19,6 +19,9 @@ def arguments():
     prep.add_argument('inputs', nargs='+', type=Path)
     prep.add_argument('--output', required=True, type=Path)
     prep.add_argument('--revision', help='Actual source snapshot revision when different from the documented revision')
+    pld_export = commands.add_parser('prepare-pld-export', help='Prepare a local Naga audio_metadata.csv export and FLAC clips')
+    pld_export.add_argument('input', type=Path)
+    pld_export.add_argument('--output', required=True, type=Path)
     load = commands.add_parser('import')
     load.add_argument('manifest', type=Path)
     queue = commands.add_parser('queue')
@@ -49,6 +52,9 @@ def main():
     parser = arguments()
     args = parser.parse_args()
     try:
+        if args.command == 'prepare-pld-export':
+            printable(prepare_pld_export(args.input, args.output))
+            return
         if args.command == 'prepare':
             paths = []
             for path in args.inputs:
@@ -71,7 +77,7 @@ def main():
 def execute(db, mark, args):
     if args.command == 'import':
         with args.manifest.open(encoding='utf-8-sig') as stream:
-            return import_candidates(db, mark, stream)
+            return import_candidates(db, mark, stream, args.manifest.parent / 'audio')
     if args.command == 'queue':
         return review_queue(db, mark, args.kind, args.limit, args.after)
     if args.command == 'show':

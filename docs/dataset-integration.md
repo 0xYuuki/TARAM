@@ -36,7 +36,26 @@ python -m server.corpus_cli import local-data/pld.jsonl
 
 The PLD input can be a directory of Parquet files, individual shards, or a metadata CSV with the original columns. Keep the exports in `local-data` or outside the repo. Use the same database configuration for the CLI and FastAPI. If `TARAM_DATABASE_URL` is set, both use PostgreSQL instead of `TARAM_SQLITE_PATH`.
 
-The inspected snapshots produced 4,247 vocabulary candidates and 24,422 screened knowledge candidates. The single inspected PLD shard produced 86 audio metadata candidates. Review status starts at `pending`. Imports deduplicate records and roll back on a malformed manifest. Alpaca's markers screen for likely Central Bikol. The reviewer decides whether the language, locality, and content fit TARAM.
+The inspected snapshots produced 4,247 vocabulary candidates and 24,422 screened knowledge candidates. The separately downloaded PLD test shard produced 86 audio metadata candidates. Review status starts at `pending`. Imports deduplicate records and roll back on a malformed manifest. Alpaca's markers screen for likely Central Bikol. The reviewer decides whether the language, locality, and content fit TARAM.
+
+### Import the downloaded corpus exports
+
+The download scripts export SMOL and Alpaca to JSONL and write a separate Naga PLD selection as `audio_metadata.csv` with an `audio` folder alongside it. You can use those exports directly.
+
+```powershell
+$taramDownloads = Join-Path $env:USERPROFILE 'sentral-bikol-corpus/sentral-bikol-corpus/data'
+$env:TARAM_SQLITE_PATH = 'local-data/corpus.sqlite3'
+python -m server.corpus_cli prepare smol (Join-Path $taramDownloads 'bikol_vocabulary.jsonl') --output local-data/downloads/smol.jsonl
+python -m server.corpus_cli prepare alpaca (Join-Path $taramDownloads 'data/bikol_alpaca.jsonl') --output local-data/downloads/alpaca.jsonl
+python -m server.corpus_cli prepare-pld-export (Join-Path $taramDownloads 'data/audio_metadata.csv') --output local-data/downloads/pld-export.jsonl
+python -m server.corpus_cli import local-data/downloads/smol.jsonl
+python -m server.corpus_cli import local-data/downloads/alpaca.jsonl
+python -m server.corpus_cli import local-data/downloads/pld-export.jsonl
+```
+
+`prepare-pld-export` is for the Naga export produced after filtering for `language=bcl`, excluding elicitation prompts, and selecting read and isolated examples. The CSV keeps the reference, duration, dialect label, and original path but omits the precise speech type and upstream revision. TARAM records the type as `unspecified` and identifies the batch as `local-naga-export-v1`. The prepared manifest keeps the reference, duration, and a checksum-derived `local_audio` filename. Keep the adjacent `audio` directory with the manifest for checksum verification at import and for language-expert playback. The original speaker identifiers, dialect labels, and paths are excluded from TARAM's database. The imported clips stay local under the PLD research terms.
+
+The local SMOL and Alpaca exports matched the candidates already staged from the source snapshots. The Naga export added 100 verified FLAC recordings and their metadata. Together with the 86 test-shard metadata records, the local database has 186 PLD candidates. The Naga clips came from the training split. Use a held-out or independent reviewed set to evaluate speech recognition.
 
 ## Review and publish
 

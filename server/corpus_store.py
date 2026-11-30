@@ -1,17 +1,22 @@
+import hashlib
 import json
+import math
 import re
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-from .corpus_ingest import CONTACT, LOCATOR, REVISION, SOURCES, clean, fingerprint, normalize, pld_metadata, project
+from .corpus_ingest import (CONTACT, LOCATOR, PLD_EXPORT_AUDIO, PLD_EXPORT_REVISION, REVISION, SOURCES, clean,
+                            fingerprint, normalize, pld_metadata, project)
 from .db import query
 
 
 TRACKS = ('canaman', 'naga', 'partido')
 ID = re.compile(r'[0-9a-f]{32}')
 LESSON_ID = re.compile(r'corpus-[a-z0-9]+(?:-[a-z0-9]+)*')
-SCHEMA = Path(__file__).with_name('corpus_schema.sql').read_text(encoding='utf-8')
+SCHEMA = [statement.strip() for statement in Path(__file__).with_name('corpus_schema.sql').read_text(encoding='utf-8').split(';')
+          if statement.strip()]
+AUDIO_SCHEMA = next(statement for statement in SCHEMA if statement.startswith('CREATE TABLE IF NOT EXISTS audio_recordings'))
 PUBLIC_TRANSLATION = '''EXISTS (
     SELECT 1 FROM translation_provenance p
     JOIN corpus_candidates c ON c.id = p.candidate_id
@@ -24,12 +29,29 @@ TRANSLATION_FIELDS = 't.id, v.expression, t.meaning, t.language, v.track'
 def initialize_corpus(db, mark):
     if mark == '%s':
         db.execute('SELECT pg_advisory_xact_lock(860121)')
-    for statement in SCHEMA.split(';'):
-        if statement.strip():
-            db.execute(statement)
+    for statement in SCHEMA:
+        db.execute(statement)
     for source_id, source in SOURCES.items():
         query(db, mark, 'INSERT INTO corpus_sources VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO NOTHING',
               (source_id, source['title'], source['url'], source['license'], source['license_url'], source['visibility']))
+    migrate_audio_recordings(db, mark)
+
+
+def migrate_audio_recordings(db, mark):
+    if mark == '%s':
+        check = db.execute("""SELECT pg_get_constraintdef(oid) FROM pg_constraint
+            WHERE conrelid = 'audio_recordings'::regclass AND conname = 'audio_recordings_speech_type_check'""").fetchone()
+        if check and 'unspecified' not in check[0]:
+            db.execute('ALTER TABLE audio_recordings DROP CONSTRAINT audio_recordings_speech_type_check')
+            db.execute("""ALTER TABLE audio_recordings ADD CONSTRAINT audio_recordings_speech_type_check
+                CHECK (speech_type IN ('read', 'isolated', 'digits', 'unspecified'))""")
+        return
+    sql = db.execute("SELECT sql FROM sqlite_master WHERE name = 'audio_recordings'").fetchone()[0]
+    if 'unspecified' not in sql:
+        db.execute('ALTER TABLE audio_recordings RENAME TO audio_recordings_previous')
+        db.execute(AUDIO_SCHEMA)
+        db.execute('INSERT INTO audio_recordings SELECT * FROM audio_recordings_previous')
+        db.execute('DROP TABLE audio_recordings_previous')
 
 
 def validate_candidate(record):
@@ -60,6 +82,15 @@ def validate_candidate(record):
         if not screened:
             raise ValueError('Knowledge record did not pass language screening')
         content = screened[0]
+    elif revision == PLD_EXPORT_REVISION:
+        asset = content.get('local_audio')
+        duration = float(content.get('duration'))
+        if (not isinstance(asset, str) or not PLD_EXPORT_AUDIO.fullmatch(asset)
+                or not math.isfinite(duration) or not 0.3 <= duration <= 30
+                or record_id != fingerprint(source_id, revision, asset)):
+            raise ValueError('Invalid local audio export metadata')
+        content = {'reference_text': clean(content.get('reference_text'), 750, digits=True), 'duration': duration,
+                   'speech_type': 'unspecified', 'reference_kind': 'read_prompt', 'local_audio': asset}
     else:
         content = pld_metadata({'language': 'bcl', 'text_is_prompt': False, 'sentence': content.get('reference_text'),
                                 'duration': content.get('duration'), 'speech_type': content.get('speech_type')})
@@ -78,11 +109,14 @@ def validate_candidate(record):
     return record_id, source_id, revision, locator, source['kind'], 'bcl', json.dumps(content, ensure_ascii=False, sort_keys=True)
 
 
-def import_candidates(db, mark, stream):
+def import_candidates(db, mark, stream, audio_dir=None):
     added = existing = 0
     for line_number, line in enumerate(stream, start=1):
         try:
             parameters = validate_candidate(json.loads(line))
+            asset = json.loads(parameters[-1]).get('local_audio') if parameters[4] == 'audio' else None
+            if asset:
+                verify_local_audio(audio_dir, asset)
         except (ValueError, TypeError, OverflowError) as error:
             raise ValueError(f'Invalid manifest record at line {line_number}') from error
         inserted = query(db, mark, '''INSERT INTO corpus_candidates (id, source_id, source_revision, locator, kind, language, content)
@@ -96,6 +130,21 @@ def import_candidates(db, mark, stream):
                 raise ValueError(f'Conflicting candidate ID at line {line_number}')
             existing += 1
     return {'added': added, 'existing': existing}
+
+
+def verify_local_audio(audio_dir, asset):
+    if audio_dir is None:
+        raise ValueError('Local audio is required next to the PLD export manifest')
+    try:
+        root = audio_dir.resolve(strict=True)
+        path = (root / asset).resolve(strict=True)
+        if not path.is_relative_to(root) or not 4 < path.stat().st_size <= 6 * 1024 * 1024:
+            raise ValueError('Invalid local audio path or size')
+        data = path.read_bytes()
+    except OSError as error:
+        raise ValueError('Could not read the imported local audio clip') from error
+    if not data.startswith(b'fLaC') or hashlib.sha256(data).hexdigest() != asset.removesuffix('.flac'):
+        raise ValueError('Local audio does not match its manifest checksum')
 
 
 def get_candidate(db, mark, candidate_id):

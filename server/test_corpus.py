@@ -1,3 +1,4 @@
+import csv
 import io
 import json
 import os
@@ -8,8 +9,8 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from .corpus_ingest import prepare, project
-from .corpus_store import import_candidates, initialize_corpus, list_vocabulary, review, review_queue, save_lesson
+from .corpus_ingest import prepare, prepare_pld_export, project
+from .corpus_store import AUDIO_SCHEMA, import_candidates, initialize_corpus, list_vocabulary, review, review_queue, save_lesson
 from .db import connect
 from .main import app
 from .speech import error_counts
@@ -103,6 +104,50 @@ class CorpusTest(unittest.TestCase):
                                                    'duration': 1.5, 'reference_kind': 'read_prompt'}])
         for change in ({'language': 'eng'}, {'text_is_prompt': True}, {'text_is_prompt': 0}, {'duration': 'NaN'}):
             self.assertEqual(project('pld', {**record, **change}), [])
+
+    def test_local_pld_export_deduplication_privacy_and_review(self):
+        source = self.root / 'export'
+        audio = source / 'audio'
+        audio.mkdir(parents=True)
+        # These bytes are a stub for staging and checksum tests. Audio decoding is checked separately.
+        (audio / 'bikol_00000.flac').write_bytes(b'fLaCfixture')
+        (audio / 'bikol_00001.flac').write_bytes(b'fLaCfixture')
+        input_path = source / 'audio_metadata.csv'
+        with input_path.open('w', encoding='utf-8', newline='') as stream:
+            rows = csv.writer(stream)
+            rows.writerow(['audio_path', 'sentence', 'speaker_id', 'dialect', 'duration'])
+            rows.writerow(['data/audio/bikol_00000.flac', 'Saro.', 'private-fixture', 'Bicol - Naga', 1.5])
+            rows.writerow(['data/audio/bikol_00001.flac', 'Saro.', 'private-fixture', 'Bicolano - Naga', 1.5])
+            rows.writerow(['data/audio/bikol_00002.flac', 'Saro.', 'private-fixture', 'Bicolano - Naga City', 1.5])
+            rows.writerow(['data/audio/bikol_00003.flac', 'One.', 'private-fixture', 'English', 1.5])
+        manifest = self.root / 'prepared' / 'pld.jsonl'
+        expected = {'rows': 4, 'invalid': 1, 'filtered': 1, 'duplicates': 1, 'candidates': 1}
+        self.assertEqual(prepare_pld_export(input_path, manifest), expected)
+        data = manifest.read_text(encoding='utf-8')
+        self.assertNotIn('private-fixture', data)
+        self.assertNotIn('bikol_00000.flac', data)
+        assets = manifest.parent / 'audio'
+        with connect() as (db, mark):
+            self.assertEqual(import_candidates(db, mark, io.StringIO(data), assets), {'added': 1, 'existing': 0})
+            candidate = review_queue(db, mark, 'audio', 5)[0]
+            review(db, mark, candidate['id'], 'approved', 'test-reviewer', 'naga')
+            self.assertEqual(db.execute('SELECT speech_type FROM audio_recordings').fetchone(), ('unspecified',))
+        clip = assets / candidate['content']['local_audio']
+        clip.write_bytes(b'fLaCchanged')
+        with self.assertRaisesRegex(ValueError, 'line 1'):
+            with connect() as (db, mark):
+                import_candidates(db, mark, io.StringIO(data), assets)
+
+    def test_previous_audio_schema_is_upgraded(self):
+        with connect() as (db, mark):
+            db.execute('DROP TABLE audio_recordings')
+            db.execute(AUDIO_SCHEMA.replace(", 'unspecified'", ''))
+            db.execute("""INSERT INTO corpus_candidates (id, source_id, source_revision, locator, kind, language, content)
+                VALUES ('legacy', 'pld', 'test', 'audio.csv#1.1', 'audio', 'bcl', '{}')""")
+            db.execute("INSERT INTO audio_recordings VALUES ('legacy', 'Saro.', 1.5, 'read', 'read_prompt')")
+            initialize_corpus(db, mark)
+            self.assertEqual(db.execute('SELECT candidate_id, speech_type FROM audio_recordings').fetchall(), [('legacy', 'read')])
+            db.execute("UPDATE audio_recordings SET speech_type = 'unspecified'")
 
     def test_bad_api_requests_and_disabled_transcription(self):
         self.assertEqual(self.client.get('/v1/corpus/vocabulary?track=tl').status_code, 422)

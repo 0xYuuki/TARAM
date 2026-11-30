@@ -32,6 +32,8 @@ export default {
   dictionaryIntro: 'Look up Bikol expressions and their meanings.',
   dictionaryQuery: 'Bikol word or meaning',
   dictionaryLoading: 'Looking up expressions…',
+  dictionaryOffline: 'The reviewed dictionary is currently unavailable.',
+  dictionaryReviewPending: 'Reviewed words will appear here after a language expert approves them for this track.',
   dictionaryEmpty: 'No matching expressions are available.',
   dictionaryPrevious: 'Previous results',
   dictionaryNext: 'Next results',

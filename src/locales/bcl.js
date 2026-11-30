@@ -32,6 +32,8 @@ export default {
   dictionaryIntro: 'Hanapon an mga tataramon sa Bikol asin an kahulugan ninda.',
   dictionaryQuery: 'Tataramon sa Bikol o kahulugan',
   dictionaryLoading: 'Naghahanap nin mga tataramon…',
+  dictionaryOffline: 'Dai pa magagamit ngunyan an diksiyonaryo kan mga nasuring tataramon.',
+  dictionaryReviewPending: 'Mahihiling digdi an mga tataramon pag naaprobaran na para sa track na ini kan eksperto sa lengguwahe.',
   dictionaryEmpty: 'Mayong tataramon na tugma.',
   dictionaryPrevious: 'Mga nakaaging resulta',
   dictionaryNext: 'Mga minasunod na resulta',

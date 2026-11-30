@@ -32,6 +32,8 @@ export default {
   dictionaryIntro: 'Hanapin ang mga pahayag sa Bikol at ang kahulugan ng mga ito.',
   dictionaryQuery: 'Salitang Bikol o kahulugan',
   dictionaryLoading: 'Naghahanap ng mga pahayag…',
+  dictionaryOffline: 'Pansamantalang hindi magamit ang diksyunaryo ng mga nasuring salita.',
+  dictionaryReviewPending: 'Lalabas dito ang mga salita kapag naaprubahan na ng dalubhasa sa wika para sa napiling track.',
   dictionaryEmpty: 'Walang tugmang pahayag.',
   dictionaryPrevious: 'Mga nakaraang resulta',
   dictionaryNext: 'Mga susunod na resulta',

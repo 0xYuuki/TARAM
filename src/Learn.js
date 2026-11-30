@@ -64,6 +64,8 @@ export function LearnHome({ track, lesson, lessons, offline, completed, onTrack,
         <Button style={screen.heroButton} kind="bright" icon="arrow-right" onPress={() => onStart(lesson)}>{t(completed.has(lesson.id) ? 'practiceAgain' : 'startLesson')}</Button>
       </View>
 
+      <Button kind="secondary" icon="search" onPress={onDictionary}>{t('dictionary')}</Button>
+
       <Heading title={t('yourTrack')} />
       <View style={screen.trackGrid}>
         {TRACKS.map(item => {
@@ -98,7 +100,6 @@ export function LearnHome({ track, lesson, lessons, offline, completed, onTrack,
           </View>
         );
       })}
-      <Button kind="secondary" icon="search" onPress={onDictionary}>{t('dictionary')}</Button>
       <Button kind="secondary" icon="layers" onPress={onCompare}>{t('compareTracks')}</Button>
       <Text style={styles.caption}>{t('prototypeNotice')}</Text>
     </>

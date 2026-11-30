@@ -38,12 +38,12 @@ export function Dictionary({ track, onClose }) {
 
   const current = result?.search === search ? result : null;
   const data = current?.data;
-  const local = !remote || current?.error;
+  const useSamples = !remote || current?.error || (data?.items.length === 0 && search.offset === 0);
   const term = search.term.normalize('NFC').toLowerCase();
   const samples = CORPUS.entries.filter(entry => entry.trackId === track.id).map(entry => ({
     ...entry, meaning: t(`concept.${entry.conceptId}`), gloss: CORPUS.concepts.find(concept => concept.id === entry.conceptId)?.label,
   })).filter(entry => [entry.expression, entry.meaning, entry.gloss].some(value => value?.normalize('NFC').toLowerCase().includes(term)));
-  const rows = local ? samples : data?.items ?? [];
+  const rows = useSamples ? samples : data?.items ?? [];
 
   function submit() { setSearch({ term: input.trim(), offset: 0 }); }
 
@@ -56,8 +56,10 @@ export function Dictionary({ track, onClose }) {
         returnKeyType="search" onSubmitEditing={submit} style={screen.input} />
       <Button icon="search" onPress={submit}>{t('findExpression')}</Button>
       {remote && !current && <Text style={styles.caption}>{t('dictionaryLoading')}</Text>}
-      {local && <Text style={styles.caption}>{t('prototypeNotice')}</Text>}
-      {(local || data) && !rows.length && <Text style={styles.body}>{t('dictionaryEmpty')}</Text>}
+      {current?.error && <Text style={styles.caption}>{t('dictionaryOffline')}</Text>}
+      {useSamples && data && !search.term && <Text style={styles.body}>{t('dictionaryReviewPending')}</Text>}
+      {useSamples && rows.length > 0 && <Text style={styles.caption}>{t('prototypeNotice')}</Text>}
+      {(useSamples || data) && !rows.length && <Text style={styles.body}>{t('dictionaryEmpty')}</Text>}
       {rows.map(entry => <View key={entry.id} style={styles.card}>
         <Text style={styles.strong}>{entry.expression}</Text><Text style={styles.body}>{entry.meaning}</Text>
         {!!entry.sources?.length && <SourceLinks sources={entry.sources} />}

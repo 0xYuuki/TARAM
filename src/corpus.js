@@ -6,6 +6,9 @@ export const TRACKS = [
   { id: 'partido', name: 'Partido', locality: 'Goa, Camarines Sur', mark: 'P', color: '#544778' },
 ];
 
+// Reuse the IDs for the Naga lessons and audio when serving the single course.
+export const COURSE_TRACK = TRACKS.find(track => track.id === 'naga');
+
 export const SCENARIOS = [
   { id: 'general', title: 'Any situation' },
   { id: 'greetings', title: 'Meeting someone' },
@@ -67,6 +70,14 @@ export function resolveLessonId(lessonId) {
   const track = TRACKS.find(item => lessonId.startsWith(`${item.id}-`));
   const unit = track && UNITS.find(item => lessonId === getLessonId(track.id, item.id));
   return unit ? { id: lessonId, track, unit } : undefined;
+}
+
+export function courseLessonId(lessonId) {
+  const bundled = resolveLessonId(lessonId);
+  if (bundled) return getLessonId(COURSE_TRACK.id, bundled.unit.id);
+  return typeof lessonId === 'string'
+    ? lessonId.replace(/^(canaman|partido)-(prototype-(?:numbers|greetings|food))$/, `${COURSE_TRACK.id}-$2`)
+    : lessonId;
 }
 
 export function getLesson(trackId, unitId = UNITS[0].id) {

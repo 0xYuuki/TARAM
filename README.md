@@ -1,6 +1,6 @@
 # Taram
 
-Android-first Central Bikol learning prototype for Canaman, Naga, and Goa (Partido). Each track includes First greetings, People and pets, and At home, with quizzes, spaced review, track comparison, an on-device dialect-aware tutor, and local pronunciation recording and playback.
+Android-first learning prototype with one Sentral Bikol course. It includes First greetings, People and pets, and At home, with quizzes, spaced review, a dictionary, a tutor, and pronunciation recording and playback. The guided conversation is set in Naga. The course reuses the Naga IDs for lesson and audio compatibility, and saved progress on shared lessons carries over from the earlier track choices.
 
 ## Run the app
 

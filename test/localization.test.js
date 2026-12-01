@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CORPUS } from '../src/corpus.js';
+import { CORPUS, courseLessonId } from '../src/corpus.js';
 import { createTranslator, LANGUAGES, MESSAGES } from '../src/localization.js';
-import { restoreProgress } from '../src/progress.js';
+import { courseReview, recordReview, restoreProgress } from '../src/progress.js';
 import { createTutor } from '../src/tutor.js';
 
 test('each language covers the interface keys and keeps their interpolation values', () => {
@@ -15,7 +15,7 @@ test('each language covers the interface keys and keeps their interpolation valu
       assert.deepEqual(placeholders(messages[key]), placeholders(MESSAGES.en[key]), `${id}: ${key}`);
     }
   }
-  assert.equal(createTranslator('tl')('lessonScore', { correct: 0, total: 3, track: 'Naga' }), '0 sa 3 ang tama · Naga');
+  assert.equal(createTranslator('tl')('lessonScore', { correct: 0, total: 3 }), '0 sa 3 ang tama');
   assert.equal(createTranslator('bcl')('appLanguage'), 'Tataramon kan app');
 });
 
@@ -38,4 +38,16 @@ test('the localized tutor prompts continue to use the selected Bikol track', () 
     assert.equal(tutor.ask(t('promptExcuse'), 'naga').kind, 'clarify');
     assert.equal(tutor.ask(t('promptMarket'), 'canaman').kind, 'missing');
   }
+});
+
+test('the Sentral Bikol course carries over shared lessons and review from older tracks', () => {
+  assert.equal(courseLessonId('partido-first-greetings'), 'naga-first-greetings');
+  assert.equal(courseLessonId('canaman-prototype-numbers'), 'naga-prototype-numbers');
+  assert.equal(courseLessonId('canaman-local-lesson'), 'canaman-local-lesson');
+  assert.equal(courseLessonId('naga-meeting-someone'), 'naga-meeting-someone');
+  const state = restoreProgress({ reviews: { 'partido-morning': { streak: 2, dueAt: 100 } } });
+  assert.equal(courseReview(state.reviews, 'naga-morning').dueAt, 100);
+  const updated = recordReview(state, 'naga-morning', true, 100);
+  assert.equal(courseReview(updated.reviews, 'naga-morning').streak, 3);
+  assert.equal(courseReview(updated.reviews, 'naga-meeting-greeting'), undefined);
 });

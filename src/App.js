@@ -2,16 +2,16 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Image, Keyboard, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { CORPUS, getLesson, getTrack, resolveLessonId, TRACKS, UNITS } from './corpus';
+import { CORPUS, COURSE_TRACK, courseLessonId, getLesson, resolveLessonId, UNITS } from './corpus';
 import { Dictionary } from './Dictionary';
 import { GuidedLesson } from './GuidedLesson';
 import { createGuidedSession, guidedReviewResults, NAGA_MEETING } from './guidedProgress';
 import { LanguageContext, useText } from './languageContext';
-import { Compare, LearnHome, Lesson } from './Learn';
+import { LearnHome, Lesson } from './Learn';
 import { createTranslator, getLanguage, LANGUAGES } from './localization';
 import { Practice } from './Practice';
 import { useReviewedLessons } from './reviewedCorpus';
-import { acknowledge, addAttempt, pendingAttempts, recordReview, restoreProgress } from './progress';
+import { acknowledge, addAttempt, courseReview, pendingAttempts, recordReview, restoreProgress } from './progress';
 import { readProgress, writeProgress } from './storage';
 import { syncConfigured, uploadAttempts } from './sync';
 import { Button, Heading, Icon, palette, styles } from './ui';
@@ -72,13 +72,11 @@ function LanguagePicker({ visible, current, onSelect, onClose }) {
 function Progress({ progress, onSync, syncing, onRemove }) {
   const t = useText();
   const pending = pendingAttempts(progress).length;
-  const completed = new Set(progress.attempts.map(attempt => attempt.lessonId)).size;
-  const offlineLessons = progress.offline.map(id => {
+  const completed = new Set(progress.attempts.map(attempt => courseLessonId(attempt.lessonId))).size;
+  const offlineLessons = new Map(progress.offline.map(id => {
     const bundled = resolveLessonId(id);
-    if (bundled) return { id, track: bundled.track, title: t(bundled.unit.titleKey) };
-    const track = TRACKS.find(item => id.startsWith(`${item.id}-`));
-    return track && { id, track, title: progress.reviewedLessonTitles[id] ?? id };
-  }).filter(Boolean);
+    return [courseLessonId(id), bundled ? t(bundled.unit.titleKey) : progress.reviewedLessonTitles[id] ?? id];
+  }));
   const average = progress.attempts.length
     ? Math.round(progress.attempts.reduce((sum, attempt) => sum + attempt.correct / attempt.total, 0) / progress.attempts.length * 100)
     : 0;
@@ -100,7 +98,7 @@ function Progress({ progress, onSync, syncing, onRemove }) {
           return (
             <View key={attempt.id} style={styles.row}>
               <View style={styles.rowText}>
-                <Text style={styles.body}>{title} · {getTrack(attempt.trackId)?.name ?? attempt.trackId}</Text>
+                <Text style={styles.body}>{title}</Text>
                 <Text style={styles.caption}>{new Date(attempt.completedAt).toLocaleDateString()}</Text>
                 {guided && <GuidedResults details={guided} />}
               </View>
@@ -109,11 +107,11 @@ function Progress({ progress, onSync, syncing, onRemove }) {
           );
         }) : <Text style={styles.body}>{t('emptyResults')}</Text>}
       </View>
-      {offlineLessons.length > 0 && <View style={styles.card}>
+      {offlineLessons.size > 0 && <View style={styles.card}>
         <Text style={styles.strong}>{t('offlineLessons')}</Text>
-        {offlineLessons.map(({ id, track, title }) => (
+        {[...offlineLessons].map(([id, title]) => (
           <View key={id} style={styles.row}>
-            <Text style={[styles.body, styles.rowText]}>{track.name} · {title}</Text>
+            <Text style={[styles.body, styles.rowText]}>{title}</Text>
             <Button kind="secondary" onPress={() => onRemove(id)}>{t('remove')}</Button>
           </View>
         ))}
@@ -210,7 +208,7 @@ function Shell() {
     if (Platform.OS === 'web') document.documentElement.lang = language.id;
   }, [language.id]);
 
-  const track = getTrack(progress?.trackId) ?? TRACKS[0];
+  const track = COURSE_TRACK;
   const reviewed = useReviewedLessons(track);
   const lessons = useMemo(() => [...UNITS.map(unit => getLesson(track.id, unit.id)), ...reviewed], [track.id, reviewed]);
   const lesson = lessons.find(item => item.unitId === unitId) ?? lessons[0];
@@ -223,7 +221,7 @@ function Shell() {
 
   function startGuided() {
     const id = stateRef.current.guidedSession?.id ?? randomUUID();
-    void update(value => ({ ...value, trackId: NAGA_MEETING.trackId, guidedSession: value.guidedSession ?? createGuidedSession(id) }));
+    void update(value => ({ ...value, guidedSession: value.guidedSession ?? createGuidedSession(id) }));
     setNotice('');
     setView('guided');
   }
@@ -248,7 +246,6 @@ function Shell() {
 
   function startLesson(item) {
     session.current = { id: randomUUID(), lesson: item };
-    if (!progress.trackId) void update(value => ({ ...value, trackId: track.id }));
     setUnitId(item.unitId);
     setNotice('');
     setView('lesson');
@@ -271,7 +268,7 @@ function Shell() {
   }
 
   function saveOffline(item) {
-    void update(value => ({ ...rememberLesson(value, item), trackId: item.track.id, offline: [...new Set([...value.offline, item.id])] })).then(saved => {
+    void update(value => ({ ...rememberLesson(value, item), offline: [...new Set([...value.offline, item.id])] })).then(saved => {
       if (saved) setNotice('offlineAvailable');
     });
   }
@@ -285,11 +282,11 @@ function Shell() {
     </SafeAreaView>;
   }
 
-  const completed = new Set(progress.attempts.map(attempt => attempt.lessonId));
+  const completed = new Set(progress.attempts.map(attempt => courseLessonId(attempt.lessonId)));
   const now = Date.now();
   const uniqueCards = new Map(lessons.flatMap(item => item.cards.map(card => [card.id, card])));
-  if (track.id === NAGA_MEETING.trackId) for (const card of NAGA_MEETING.cards) uniqueCards.set(card.id, card);
-  const due = [...uniqueCards.values()].filter(card => progress.reviews[card.id]?.dueAt <= now);
+  for (const card of NAGA_MEETING.cards) uniqueCards.set(card.id, card);
+  const due = [...uniqueCards.values()].filter(card => courseReview(progress.reviews, card.id)?.dueAt <= now);
   const guided = { lesson: NAGA_MEETING, label: progress.guidedSession ? 'guidedContinue'
     : completed.has(NAGA_MEETING.id) ? 'practiceAgain' : 'guidedStart' };
   const guidedResult = result && progress.guidedResults[result.id];
@@ -303,33 +300,28 @@ function Shell() {
               <Image source={wordmark} accessible accessibilityLabel="Taram" style={screen.wordmarkImage} />
             </View>
           </View>
-          {(tab === 'practice' || (tab === 'learn' && view === 'dictionary')) && <View style={screen.headerTrack}>
-            <Icon name="map-pin" size={14} color={palette.green} /><Text style={screen.headerTrackText}>{track.name}</Text>
-          </View>}
           <Pressable accessibilityRole="button" accessibilityLabel={t('currentLanguage', { language: language.label })}
             aria-expanded={languageOpen} onPress={() => { Keyboard.dismiss(); setLanguageOpen(true); }}
             style={({ pressed }) => [screen.languageButton, pressed && styles.pressed]}>
             <Icon name="globe" size={16} color={palette.green} />
-            <Text style={screen.headerTrackText}>{language.shortLabel}</Text>
+            <Text style={screen.languageLabel}>{language.shortLabel}</Text>
           </Pressable>
         </View>
         <ScrollView ref={scroller} style={screen.scroll} contentContainerStyle={screen.content} keyboardShouldPersistTaps="handled">
           {!!notice && <Text accessibilityLiveRegion="polite" style={screen.notice}>{t(notice)}</Text>}
           {saveError && <Text accessibilityLiveRegion="polite" style={styles.status}>{t('saveError')}</Text>}
-          {tab === 'learn' && view === 'home' && <LearnHome track={track} lessons={lessons} offline={progress.offline} completed={completed}
+          {tab === 'learn' && view === 'home' && <LearnHome lessons={lessons} offline={progress.offline.map(courseLessonId)} completed={completed}
             guided={guided} onGuided={startGuided}
-            onStart={startLesson} onDownload={saveOffline} onCompare={() => { setNotice(''); setView('compare'); }}
-            onDictionary={() => { setNotice(''); setView('dictionary'); }}
-            onTrack={id => { setNotice(''); void update(value => ({ ...value, trackId: id })); }} />}
+            onStart={startLesson} onDownload={saveOffline}
+            onDictionary={() => { setNotice(''); setView('dictionary'); }} />}
           {tab === 'learn' && view === 'lesson' && session.current && <Lesson key={session.current.id} lesson={session.current.lesson} onClose={() => setView('home')} onComplete={completeLesson} />}
           {tab === 'learn' && view === 'guided' && progress.guidedSession && <GuidedLesson state={progress.guidedSession}
             onClose={() => setView('home')} onChange={changeGuided} onComplete={completeGuided} />}
           {tab === 'learn' && view === 'dictionary' && <Dictionary track={track} onClose={() => setView('home')}
             onPageChange={() => scroller.current?.scrollTo({ y: 0, animated: false })} />}
-          {tab === 'learn' && view === 'compare' && <Compare onClose={() => setView('home')} />}
           {tab === 'learn' && view === 'result' && <View style={styles.card}>
             <Icon name="check-circle" size={36} color={palette.green} />
-            <Heading title={t('lessonComplete')} detail={t('lessonScore', { correct: result.correct, total: result.total, track: track.name })} />
+            <Heading title={t('lessonComplete')} detail={t('lessonScore', { correct: result.correct, total: result.total })} />
             {guidedResult && <GuidedResults details={guidedResult} />}
             <Text style={styles.body}>{t('reviewsScheduled')}</Text>
             <Button onPress={() => setView('home')}>{t('backToLearn')}</Button>
@@ -337,7 +329,7 @@ function Shell() {
           {tab === 'practice' && <Practice track={track} card={lesson.cards[0]} due={due}
             onReview={(id, correct) => { void update(value => recordReview(value, id, correct)); }} />}
           {tab === 'progress' && <Progress progress={progress} syncing={syncing} onSync={() => { void syncNow(); }}
-            onRemove={id => { void update(value => ({ ...value, offline: value.offline.filter(item => item !== id) })); }} />}
+            onRemove={id => { void update(value => ({ ...value, offline: value.offline.filter(item => courseLessonId(item) !== id) })); }} />}
         </ScrollView>
         <View style={screen.navigation}>
           {TABS.map(item => {
@@ -374,8 +366,7 @@ const screen = StyleSheet.create({
   // The approved square artwork has a wide cream margin around the lettering.
   wordmarkFrame: { width: 109, height: 28, overflow: 'hidden' },
   wordmarkImage: { width: 124, height: 124, left: -8, top: -49, position: 'absolute' },
-  headerTrack: { flexDirection: 'row', gap: 5, alignItems: 'center', backgroundColor: palette.mint, borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6 },
-  headerTrackText: { color: palette.green, fontWeight: '700', fontSize: 13 },
+  languageLabel: { color: palette.green, fontWeight: '700', fontSize: 13 },
   languageButton: { minHeight: 44, flexDirection: 'row', gap: 5, alignItems: 'center', paddingHorizontal: 8, borderRadius: 12, borderWidth: 1, borderColor: palette.line },
   modalBackdrop: { flex: 1, backgroundColor: '#163E3270', alignItems: 'center', justifyContent: 'center', padding: 20 },
   languagePanel: { width: '100%', maxWidth: 360, gap: 14 },

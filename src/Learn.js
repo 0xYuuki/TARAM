@@ -1,13 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { CORPUS, TRACKS, UNITS } from './corpus';
 import { SourceLinks } from './Dictionary';
 import { useText } from './languageContext';
 import { cardMeaning } from './reviewedCorpus';
 import { Button, Heading, Icon, IconButton, palette, styles } from './ui';
 import { PronunciationSpeed, WordAudio } from './WordAudio';
 
-export function LearnHome({ track, lessons, offline, completed, guided, onGuided, onTrack, onDownload, onStart, onCompare, onDictionary }) {
+export function LearnHome({ lessons, offline, completed, guided, onGuided, onDownload, onStart, onDictionary }) {
   const t = useText();
 
   return (
@@ -16,24 +15,8 @@ export function LearnHome({ track, lessons, offline, completed, guided, onGuided
         <Text accessibilityRole="header" style={screen.guidedTitle}>{t(guided.lesson.titleKey)}</Text>
         <Button kind="bright" icon="arrow-right" style={screen.guidedAction} onPress={onGuided}>{t(guided.label)}</Button>
       </View>
-      <View style={styles.row}>
-        <Button kind="secondary" style={styles.rowText} icon="search" onPress={onDictionary}>{t('dictionary')}</Button>
-        <Button kind="secondary" style={styles.rowText} icon="layers" onPress={onCompare}>{t('compareTracks')}</Button>
-      </View>
-
-      <View style={screen.trackGrid} accessibilityRole="radiogroup" accessibilityLabel={t('yourTrack')}>
-        {TRACKS.map(item => {
-          const active = item.id === track.id;
-          return (
-            <Pressable key={item.id} accessibilityRole="radio" aria-checked={active} accessibilityState={{ checked: active }} onPress={() => onTrack(item.id)}
-              style={({ pressed }) => [screen.trackTile, active && screen.activeTile, pressed && styles.pressed]}>
-              <Text style={screen.trackName}>{item.name}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      <Heading title={t('yourLessons')} />
+      <Button kind="secondary" icon="search" onPress={onDictionary}>{t('dictionary')}</Button>
+      <Heading title={t('yourLessons')} detail={t('courseName')} />
       <View style={styles.list}>{lessons.map((item, index) => {
         const itemTitle = item.title ?? t(item.titleKey);
         const saved = offline.includes(item.id);
@@ -150,52 +133,14 @@ export function Lesson({ lesson, onClose, onComplete }) {
   );
 }
 
-export function Compare({ onClose }) {
-  const t = useText();
-
-  return (
-    <>
-      <View style={styles.row}>
-        <IconButton icon="arrow-left" label={t('backToLessons')} onPress={onClose} />
-        <View style={styles.rowText}><Heading title={t('compareTracks')} /></View>
-      </View>
-      <Text style={styles.caption}>{t('compareNotice')}</Text>
-      {UNITS.map(unit => (
-        <React.Fragment key={unit.id}>
-          <Heading title={t(unit.titleKey)} />
-          {unit.conceptIds.map(conceptId => (
-            <View key={conceptId} style={styles.card}>
-              <Text style={styles.strong}>{t(`concept.${conceptId}`)}</Text>
-              {TRACKS.map(track => {
-                const entry = CORPUS.entries.find(item => item.trackId === track.id && item.conceptId === conceptId);
-                return <View key={track.id} style={screen.comparisonRow}>
-                  <Text style={styles.caption}>{track.name}</Text>
-                  <Text style={screen.comparisonText}>{entry?.expression ?? t('unavailable')}</Text>
-                  {entry && <WordAudio text={entry.expression} uri={entry.audioUri} />}
-                </View>;
-              })}
-            </View>
-          ))}
-        </React.Fragment>
-      ))}
-    </>
-  );
-}
-
 const screen = StyleSheet.create({
   option: { minHeight: 44, justifyContent: 'center' },
   guided: { backgroundColor: palette.forest, borderRadius: 22, padding: 20, gap: 16 },
   guidedTitle: { color: palette.surface, fontSize: 29, lineHeight: 34, fontWeight: '800', letterSpacing: -0.7 },
   guidedAction: { alignSelf: 'flex-start' },
-  trackGrid: { flexDirection: 'row', padding: 3, gap: 3, borderRadius: 14, backgroundColor: palette.mint },
-  trackTile: { flex: 1, minHeight: 44, paddingHorizontal: 5, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  activeTile: { backgroundColor: palette.surface },
-  trackName: { color: palette.ink, fontSize: 14, fontWeight: '700' },
   lessonIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.mint },
   lessonLink: { flex: 1, minHeight: 48 },
   bar: { height: 8, borderRadius: 6, backgroundColor: '#DDE5DA', overflow: 'hidden' },
   barFill: { height: 8, borderRadius: 6, backgroundColor: palette.green },
   expression: { color: palette.forest, fontSize: 36, lineHeight: 42, fontWeight: '800', letterSpacing: -1.1 },
-  comparisonRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 9 },
-  comparisonText: { color: palette.ink, fontSize: 15, flexShrink: 1, fontWeight: '600', textAlign: 'right' },
 });

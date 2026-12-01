@@ -1,4 +1,4 @@
-import { getLessonId, getTrack, UNITS } from './corpus.js';
+import { COURSE_TRACK, getLessonId, getTrack, TRACKS, UNITS } from './corpus.js';
 import { getLanguage } from './localization.js';
 import { restoreGuidedSession } from './guidedProgress.js';
 
@@ -33,10 +33,21 @@ export function restoreProgress(stored) {
 }
 
 export function recordReview(state, cardId, correct, now = Date.now()) {
-  const previous = state.reviews[cardId]?.streak ?? 0;
+  const previous = courseReview(state.reviews, cardId)?.streak ?? 0;
   const streak = correct ? previous + 1 : 0;
   const interval = correct ? DAY * REVIEW_INTERVALS[Math.min(streak - 1, REVIEW_INTERVALS.length - 1)] : 10 * 60 * 1000;
   return { ...state, reviews: { ...state.reviews, [cardId]: { streak, dueAt: now + interval } } };
+}
+
+export function courseReview(reviews, cardId) {
+  const current = reviews[cardId];
+  const prefix = `${COURSE_TRACK.id}-`;
+  if (current || !cardId.startsWith(prefix) || cardId.startsWith(`${prefix}meeting-`)) return current;
+
+  // The same bundled and imported vocabulary formerly had a separate ID per track.
+  const suffix = cardId.slice(prefix.length);
+  return TRACKS.map(track => reviews[`${track.id}-${suffix}`]).filter(Boolean)
+    .sort((first, second) => first.dueAt - second.dueAt)[0];
 }
 
 export function addAttempt(state, attempt, results) {

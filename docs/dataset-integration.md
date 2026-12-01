@@ -94,7 +94,7 @@ Set `EXPO_PUBLIC_API_URL` in the app's `.env` file or its build environment. Res
 
 | Endpoint | Contract |
 | --- | --- |
-| `GET /v1/corpus/vocabulary` | `track` plus optional `q`, `letter`, `limit`, `offset`, and `view`. Filters by the first Bikol letter before pagination, with accented letters grouped under their base letter and `#` for other entries. Returns vocabulary and attribution. |
+| `GET /v1/corpus/vocabulary` | `track` plus optional `q`, `letter`, `limit`, `offset`, and `view`. Filters by first Bikol letter, then returns a page of vocabulary with attribution and the total number of matching entries. Accented letters use their base letter. `#` selects other entries. |
 | `GET /v1/corpus/lessons` | `track`. Returns approved lessons and, in prototype mode, imported flashcards. Includes source attribution and a content version for progress sync. |
 | `POST /v1/corpus/tutor` | JSON `track` and `message`. Returns a cited answer, clarification, dataset excerpt, or `unsupported`. |
 | `GET /v1/corpus/tutor/example` | Returns a demonstration prompt when the noncommercial prototype and its source data are available. |

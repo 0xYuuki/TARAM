@@ -1,4 +1,12 @@
 export const DICTIONARY_LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#'];
+export const DICTIONARY_PAGE_SIZE = 30;
+
+export function dictionaryPageNumbers(page, total) {
+  if (total <= 5) return Array.from({ length: total }, (_, index) => index + 1);
+  if (page <= 3) return [1, 2, 3, 'later', total];
+  if (page >= total - 2) return [1, 'earlier', total - 2, total - 1, total];
+  return [1, 'earlier', page, 'later', total];
+}
 
 function sortHeadword(expression) {
   return expression.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');

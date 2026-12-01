@@ -134,8 +134,11 @@ class CorpusTest(unittest.TestCase):
             for candidate in review_queue(db, mark, 'vocabulary', 10):
                 review(db, mark, candidate['id'], 'approved', 'test-reviewer', 'naga')
         reviewed = page(letter='A', limit=2).json()
-        self.assertEqual(reviewed['nextOffset'], 2)
+        self.assertEqual((reviewed['total'], reviewed['nextOffset']), (3, 2))
         self.assertEqual([item['expression'] for item in reviewed['items']], ['Ága', '‘aki'])
+        last_reviewed = page(letter='A', limit=2, offset=2).json()
+        self.assertEqual((last_reviewed['total'], last_reviewed['nextOffset']), (3, None))
+        self.assertEqual(last_reviewed['items'][0]['expression'], 'Áyam')
         self.assertEqual(page(q='water', letter='T').json()['items'][0]['expression'], 'tubig')
         self.assertEqual(page(q='water', letter='B').json()['items'], [])
 

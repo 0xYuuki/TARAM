@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
-from .corpus_store import list_lessons, list_vocabulary, list_vocabulary_preview, vocabulary_preview_enabled
+from .corpus_store import list_lessons, list_reviewed_vocabulary_page, list_vocabulary_preview, vocabulary_preview_enabled
 from .db import connect
 from .prototype import list_prototype_lessons, prototype_tutor_example
 from .rag import generate, retrieve
@@ -29,13 +29,13 @@ def vocabulary(track: Track, q: Annotated[str, Query(max_length=160)] = '',
     letter = letter.upper()
     with connect() as (db, mark):
         available = vocabulary_preview_enabled(db, mark)
-        if available and view in ('auto', 'preview'):
+        preview = available and view in ('auto', 'preview')
+        if preview:
             items, total = list_vocabulary_preview(db, mark, q, limit, offset, letter=letter)
-            return {'items': items, 'nextOffset': offset + limit if offset + limit < total else None,
-                    'view': 'preview', 'previewAvailable': True, 'total': total}
-        items = list_vocabulary(db, mark, track, q, limit + 1, offset, letter=letter)
-    return {'items': items[:limit], 'nextOffset': offset + limit if len(items) > limit else None,
-            'view': 'reviewed', 'previewAvailable': available}
+        else:
+            items, total = list_reviewed_vocabulary_page(db, mark, track, q, limit, offset, letter=letter)
+    return {'items': items, 'nextOffset': offset + limit if offset + limit < total else None,
+            'view': 'preview' if preview else 'reviewed', 'previewAvailable': available, 'total': total}
 
 
 @router.get('/lessons')

@@ -243,12 +243,16 @@ def source_result(row):
 
 
 def list_vocabulary(db, mark, track, term='', limit=50, offset=0, *, letter=''):
+    return list_reviewed_vocabulary_page(db, mark, track, term, limit, offset, letter=letter)[0]
+
+
+def list_reviewed_vocabulary_page(db, mark, track, term, limit, offset, *, letter=''):
     term = escaped_contains(term)
     rows = query(db, mark, f'''SELECT {TRANSLATION_FIELDS} FROM translations t JOIN vocabulary v ON v.id = t.vocabulary_id
         WHERE v.track IN ('shared', ?) AND {PUBLIC_TRANSLATION}
         AND (v.search_text LIKE ? ESCAPE '!' OR t.search_text LIKE ? ESCAPE '!')''', (track, term, term))
-    page, _ = dictionary_page(rows, lambda row: dictionary_order(row[1], row[2], row[0]), letter, limit, offset)
-    return [translation_result(db, mark, row) for row in page]
+    page, total = dictionary_page(rows, lambda row: dictionary_order(row[1], row[2], row[0]), letter, limit, offset)
+    return [translation_result(db, mark, row) for row in page], total
 
 
 def set_vocabulary_preview(db, mark, enabled):

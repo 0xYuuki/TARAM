@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Linking, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CORPUS } from './corpus';
-import { DICTIONARY_LETTERS, groupDictionaryEntries } from './dictionaryBrowse';
+import { DICTIONARY_LETTERS, DICTIONARY_PAGE_SIZE, dictionaryPageNumbers, groupDictionaryEntries } from './dictionaryBrowse';
 import { useText } from './languageContext';
 import { requestCorpus } from './reviewedCorpus';
 import { API_URL } from './sync';
@@ -46,6 +46,28 @@ function AlphabetFilter({ letter, onSelect }) {
   </View>;
 }
 
+function Pagination({ page, total, pending, onChange }) {
+  const t = useText();
+  if (!total) return null;
+  return <View style={screen.pagination}>
+    {total > 1 && <View style={screen.pageControls}>
+      <IconButton icon="chevron-left" label={t('dictionaryPrevious')} disabled={pending || page === 1} onPress={() => onChange(page - 1)} />
+      {dictionaryPageNumbers(page, total).map(number => {
+        if (typeof number !== 'number') return <Text key={number} aria-hidden style={screen.ellipsis}>…</Text>;
+        const current = number === page;
+        return <Pressable key={number} accessibilityRole="button" accessibilityLabel={t('dictionaryPage', { page: number })}
+          aria-current={current ? 'page' : undefined} accessibilityState={{ disabled: pending, selected: current }} disabled={pending}
+          onPress={() => { if (!current) onChange(number); }}
+          style={({ pressed }) => [screen.pageButton, current && screen.currentPage, pressed && styles.pressed]}>
+          <Text style={[styles.strong, current && screen.currentNumber]}>{number}</Text>
+        </Pressable>;
+      })}
+      <IconButton icon="chevron-right" label={t('dictionaryNext')} disabled={pending || page === total} onPress={() => onChange(page + 1)} />
+    </View>}
+    <Text accessibilityLiveRegion="polite" style={styles.caption}>{t('dictionaryPageCount', { page, total })}</Text>
+  </View>;
+}
+
 export function Dictionary({ track, onClose, onPageChange }) {
   const t = useText();
   const [input, setInput] = useState('');
@@ -56,10 +78,15 @@ export function Dictionary({ track, onClose, onPageChange }) {
   useEffect(() => {
     if (!remote) return;
     let active = true;
-    const path = `/v1/corpus/vocabulary?track=${track.id}&q=${encodeURIComponent(search.term)}&letter=${encodeURIComponent(search.letter)}&offset=${search.offset}&view=${search.view}`;
+    const path = `/v1/corpus/vocabulary?track=${track.id}&q=${encodeURIComponent(search.term)}&letter=${encodeURIComponent(search.letter)}&offset=${search.offset}&limit=${DICTIONARY_PAGE_SIZE}&view=${search.view}`;
     requestCorpus(path).then(data => {
       if (!Array.isArray(data.items)) throw new Error('Invalid dictionary response');
-      if (active) setResult({ search, data });
+      if (!active) return;
+      if (data.total > 0 && search.offset >= data.total) {
+        setSearch({ ...search, offset: Math.floor((data.total - 1) / DICTIONARY_PAGE_SIZE) * DICTIONARY_PAGE_SIZE });
+        return;
+      }
+      setResult({ search, data });
     }).catch(() => {
       if (active) setResult({ search, error: true });
     });
@@ -68,6 +95,10 @@ export function Dictionary({ track, onClose, onPageChange }) {
 
   const current = result?.search === search ? result : null;
   const data = current?.data;
+  const previousSearch = result?.search;
+  const sameFilters = previousSearch?.term === search.term && previousSearch?.letter === search.letter && previousSearch?.view === search.view;
+  const totalPages = Math.ceil(((sameFilters && result?.data?.total) || 0) / DICTIONARY_PAGE_SIZE);
+  const page = 1 + Math.floor(search.offset / DICTIONARY_PAGE_SIZE);
   const preview = data?.view === 'preview';
   const previewAvailable = result?.data?.previewAvailable;
   const selectedView = search.view === 'auto' ? 'preview' : search.view;
@@ -85,8 +116,8 @@ export function Dictionary({ track, onClose, onPageChange }) {
 
   function openView(view) { setSearch({ ...search, offset: 0, view }); }
 
-  function openPage(offset) {
-    setSearch({ ...search, offset });
+  function openPage(nextPage) {
+    setSearch({ ...search, offset: (nextPage - 1) * DICTIONARY_PAGE_SIZE });
     onPageChange();
   }
 
@@ -128,10 +159,7 @@ export function Dictionary({ track, onClose, onPageChange }) {
           {!preview && !!entry.sources?.length && <SourceLinks sources={entry.sources} />}
         </View>)}</View>
       </View>)}
-      {(search.offset > 0 || data?.nextOffset != null) && <View style={styles.row}>
-        {search.offset > 0 && <Button style={styles.rowText} kind="secondary" onPress={() => openPage(Math.max(0, search.offset - 30))}>{t('dictionaryPrevious')}</Button>}
-        {data?.nextOffset != null && <Button style={styles.rowText} kind="secondary" onPress={() => openPage(data.nextOffset)}>{t('dictionaryNext')}</Button>}
-      </View>}
+      <Pagination page={page} total={totalPages} pending={!current} onChange={openPage} />
     </>
   );
 }
@@ -147,4 +175,10 @@ const screen = StyleSheet.create({
   letter: { minWidth: 44, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   section: { gap: 5 },
   sectionTitle: { color: palette.forest, fontSize: 17, fontWeight: '800', paddingLeft: 4 },
+  pagination: { alignItems: 'center', gap: 6 },
+  pageControls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 2 },
+  pageButton: { minWidth: 36, minHeight: 44, paddingHorizontal: 3, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  currentPage: { backgroundColor: palette.green },
+  currentNumber: { color: palette.surface },
+  ellipsis: { minWidth: 12, color: palette.muted, textAlign: 'center' },
 });

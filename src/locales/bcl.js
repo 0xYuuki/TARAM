@@ -1,4 +1,6 @@
 export default {
+  approximateWordAudio: 'Boses nin AI · giya sana',
+  recordedWordAudio: 'Rekord kan parataram',
   tutorExamples: "Mga halimbawa",
   playIndividualWords: 'Dangogon an lambang tataramon',
   hideIndividualWords: 'Itago an mga nakasuhay na tataramon',

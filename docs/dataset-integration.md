@@ -101,7 +101,8 @@ Set `EXPO_PUBLIC_API_URL` in the app's `.env` file or its build environment. Res
 | `GET /v1/corpus/listening` | `offset`. Returns one local Naga research clip, its prompt and attribution, and the clip count when configured. |
 | `GET /v1/corpus/listening/{clip_id}` | Serves a local PLD recording with no speaker metadata. Use `clarity=1` for a level-normalized WAV. |
 | `GET /v1/speech/status` | Reports whether a local checkpoint and dependencies are configured. |
-| `GET /v1/speech/pronunciation` | Takes `text` and returns an exact-match Naga recording or a synthesized Central Bikol WAV. `X-Taram-Voice` identifies the source. |
+| `GET /v1/speech/pronunciation` | Takes `text` and returns an exact-match speaker recording or a synthesized Central Bikol WAV. `X-Taram-Voice` identifies the source. |
+| `GET /v1/speech/pronunciation/source` | Takes the same `text` and returns playback type, source, and available attribution. |
 | `POST /v1/speech/transcribe` | Binary audio body, up to 6 MiB and 30 seconds. Returns a Bikol transcript, model ID, and task. |
 
 The dictionary includes a bundled fallback when the server is unreachable. Corpus lessons use the existing quiz and flashcard flow. The tutor cites its responses and ranks vocabulary by exact terms and phrases. Eligible Alpaca excerpts require `TARAM_NONCOMMERCIAL_RESEARCH=1`. Set `TARAM_OLLAMA_MODEL` to an installed local Ollama model for choosing between reviewed knowledge excerpts. Ollama runs on `127.0.0.1:11434`. With no Ollama model configured, TARAM returns the highest-ranked reviewed excerpt. The bundled tutor remains available offline with sample labeling.
@@ -126,7 +127,17 @@ python -m server.prepare_pronunciation local-data/pld/test-00022-of-00023.parque
 $env:TARAM_PLD_PRONUNCIATION_DIR = 'local-data/pld/pronunciation'
 ```
 
-The [Meta MMS Central Bikol voice](https://huggingface.co/facebook/mms-tts-bcl) under CC BY-NC 4.0 supplies other expressions at a slightly slower pace and with less variation in syllable timing. Both Haliya and Bulan use the same examples. Synthetic examples may differ from a local speaker's stress or intonation. The model and recordings stay outside Git.
+To add more human recordings, import clips from the [Lingua Libre Central Bikol catalog](https://commons.wikimedia.org/wiki/Category:Lingua_Libre_pronunciation-bcl). The importer checks each file's license and keeps its source link and creator. It prioritizes the beginner lesson and compares remaining recordings against the imported Dictionary. Exact matching preserves spelling accents and keeps longer phrases separate. TARAM links to each recording's attribution and license. Playback is converted to mono PCM, with brief trimming and a level adjustment. The resulting audio carries the source clip's license.
+
+```powershell
+$env:TARAM_SQLITE_PATH = 'local-data/corpus.sqlite3'
+python -m server.prepare_commons_pronunciation local-data/commons-pronunciation --limit 60
+$env:TARAM_COMMONS_PRONUNCIATION_DIR = 'local-data/commons-pronunciation'
+```
+
+The import can be resumed by running the same command. If Commons returns a rate limit, the importer saves the clips it already downloaded and reports `rateLimited`.
+
+The [Meta MMS Central Bikol voice](https://huggingface.co/facebook/mms-tts-bcl) under CC BY-NC 4.0 supplies other expressions. TARAM marks this audio **AI voice · approximate** because stress or intonation can differ from a local speaker's. Both Haliya and Bulan use the same reference audio. The model and recordings stay outside Git.
 
 ## Enable and evaluate Whisper
 

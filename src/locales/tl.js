@@ -1,4 +1,6 @@
 export default {
+  approximateWordAudio: 'Boses ng AI · gabay lamang',
+  recordedWordAudio: 'Rekording ng tagapagsalita',
   tutorExamples: "Mga halimbawa",
   playIndividualWords: 'Pakinggan ang bawat salita',
   hideIndividualWords: 'Itago ang mga salitang magkakahiwalay',

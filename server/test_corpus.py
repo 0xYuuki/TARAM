@@ -31,7 +31,8 @@ class CorpusTest(unittest.TestCase):
         self.root = Path(directory)
         self.enterContext(patch.dict(os.environ, {'TARAM_DATABASE_URL': '', 'TARAM_SQLITE_PATH': str(self.root / 'test.sqlite3'),
                                                 'TARAM_ASR_MODEL_DIR': '', 'TARAM_NONCOMMERCIAL_RESEARCH': '0',
-                                                'TARAM_PLD_AUDIO_DIR': '', 'TARAM_TTS_MODEL_DIR': '', 'TARAM_OLLAMA_MODEL': ''}))
+                                                'TARAM_PLD_AUDIO_DIR': '', 'TARAM_TTS_MODEL_DIR': '', 'TARAM_OLLAMA_MODEL': '',
+                                                'TARAM_COMMONS_PRONUNCIATION_DIR': ''}))
         self.client = self.enterContext(TestClient(app))
 
     def prepare_smol(self):
@@ -310,7 +311,27 @@ class CorpusTest(unittest.TestCase):
                 self.assertEqual((response.status_code, response.content), (200, b'RIFF-fixture'))
                 self.assertEqual(response.headers['content-type'], 'audio/wav')
                 self.assertEqual(response.headers['x-taram-voice'], 'facebook/mms-tts-bcl')
+                self.assertEqual(self.client.get(endpoint + '/source', params={'text': 'tubig'}).json()['kind'], 'synthetic')
                 synthesize.assert_called_once_with(str(self.root.resolve()), 'tubig')
+
+    def test_licensed_pronunciation_replaces_the_synthetic_voice_and_keeps_attribution(self):
+        path = self.root / (reference_filename(recording_key('Marhay na aga')).removesuffix('.flac') + '.wav')
+        path.touch()
+        source = {'expression': 'Marhay na aga.', 'creator': 'Kunokuno', 'license': 'CC BY-SA 4.0',
+                  'url': 'https://commons.wikimedia.org/wiki/File%3ABikol-fixture.wav'}
+        (self.root / 'sources.json').write_text(json.dumps({path.name: source}), encoding='utf-8')
+        endpoint = '/v1/speech/pronunciation'
+        with patch.dict(os.environ, {'TARAM_COMMONS_PRONUNCIATION_DIR': str(self.root)}), \
+                patch('server.pronunciation_api.recorded_wav', return_value=b'RIFF-commons'), \
+                patch('server.pronunciation_api.synthesize') as synthesize:
+            query = {'text': 'MARHAY NA AGA!'}
+            response = self.client.get(endpoint, params=query)
+            self.assertEqual((response.headers['x-taram-voice'], response.content), ('lingua-libre-bcl', b'RIFF-commons'))
+            attribution = self.client.get(endpoint + '/source', params=query).json()
+            self.assertEqual((attribution['kind'], attribution['creator'], attribution['license'], attribution['url']),
+                             ('recorded', 'Kunokuno', 'CC BY-SA 4.0', source['url']))
+            self.assertEqual(self.client.get(endpoint, params={'text': 'Marhay na aga, Maya!'}).status_code, 503)
+            synthesize.assert_not_called()
 
     def test_pronunciation_reads_only_exact_research_shard_references(self):
         name = reference_filename(recording_key('Ako'))

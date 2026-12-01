@@ -1,4 +1,5 @@
 import hashlib
+import json
 import logging
 import os
 import re
@@ -19,6 +20,10 @@ router = APIRouter(prefix='/v1/speech', tags=['pronunciation playback'])
 logger = logging.getLogger(__name__)
 VOICE = 'facebook/mms-tts-bcl'
 inference = BoundedSemaphore(1)
+COMMONS_LICENSES = {
+    'CC BY-SA 4.0': 'https://creativecommons.org/licenses/by-sa/4.0/',
+    'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/',
+}
 
 
 def recording_key(text):
@@ -77,6 +82,70 @@ def pld_recordings(target):
             yield path, 'pld-bcl'
 
 
+@lru_cache(maxsize=2)
+def commons_index(path, modified):
+    return json.loads(path.read_text(encoding='utf-8'))
+
+
+def commons_recording(target):
+    directory = os.getenv('TARAM_COMMONS_PRONUNCIATION_DIR')
+    if not directory:
+        return None
+    root = Path(directory).resolve()
+    manifest = root / 'sources.json'
+    asset = reference_filename(target).removesuffix('.flac') + '.wav'
+    try:
+        metadata = commons_index(manifest, manifest.stat().st_mtime_ns).get(asset)
+    except (OSError, ValueError, AttributeError):
+        return None
+    fields = ('expression', 'creator', 'license', 'url')
+    if not isinstance(metadata, dict) or not all(isinstance(metadata.get(field), str) and metadata[field] for field in fields):
+        return None
+    if recording_key(metadata['expression']) != target:
+        return None
+    license_url = COMMONS_LICENSES.get(metadata['license'])
+    source_url = metadata['url']
+    audio = (root / asset).resolve()
+    if (not license_url or not source_url.startswith(('https://commons.wikimedia.org/wiki/File:',
+                                                     'https://commons.wikimedia.org/wiki/File%3A'))
+            or not audio.is_relative_to(root) or not audio.is_file()):
+        return None
+    return audio, {'kind': 'recorded', 'source': 'Lingua Libre', 'creator': metadata['creator'],
+                   'url': source_url, 'license': metadata['license'], 'licenseUrl': license_url}
+
+
+def reference_audio(target):
+    for path, voice in pld_recordings(target):
+        try:
+            content = recorded_wav(path, path.stat().st_mtime_ns)
+            return content, voice, {'kind': 'recorded', 'source': 'PLD', 'url': 'https://huggingface.co/datasets/sapinsapin/pld'}
+        except (ImportError, ValueError, RuntimeError, OSError):
+            continue
+    if entry := commons_recording(target):
+        path, source = entry
+        try:
+            return recorded_wav(path, path.stat().st_mtime_ns), 'lingua-libre-bcl', source
+        except (ImportError, ValueError, RuntimeError, OSError):
+            pass
+    return None
+
+
+def tts_folder():
+    folder = os.getenv('TARAM_TTS_MODEL_DIR')
+    if os.getenv('TARAM_NONCOMMERCIAL_RESEARCH') == '1' and folder and (Path(folder) / 'model.safetensors').is_file():
+        return str(Path(folder).resolve())
+    return None
+
+
+@router.get('/pronunciation/source')
+def pronunciation_source(text: Annotated[str, Query(min_length=1, max_length=200)]):
+    if reference := reference_audio(recording_key(text)):
+        return reference[2]
+    if tts_folder():
+        return {'kind': 'synthetic', 'source': 'Meta MMS', 'url': 'https://huggingface.co/facebook/mms-tts-bcl'}
+    return {'kind': 'unavailable'}
+
+
 @router.get('/pronunciation')
 def pronunciation(text: Annotated[str, Query(min_length=1, max_length=200)]):
     text = ' '.join(text.split())
@@ -86,21 +155,18 @@ def pronunciation(text: Annotated[str, Query(min_length=1, max_length=200)]):
         raise HTTPException(status_code=422, detail='Provide a Bikol word or phrase')
 
     headers = {'Cache-Control': 'no-store'}
-    for path, voice in pld_recordings(target):
-        try:
-            audio = recorded_wav(path, path.stat().st_mtime_ns)
-        except (ImportError, ValueError, RuntimeError, OSError):
-            continue
+    if reference := reference_audio(target):
+        audio, voice, _ = reference
         return Response(audio, media_type='audio/wav', headers={**headers, 'X-Taram-Voice': voice})
 
-    folder = os.getenv('TARAM_TTS_MODEL_DIR')
-    if os.getenv('TARAM_NONCOMMERCIAL_RESEARCH') != '1' or not folder or not (Path(folder) / 'model.safetensors').is_file():
+    folder = tts_folder()
+    if not folder:
         raise HTTPException(status_code=503, detail='Central Bikol speech is unavailable')
 
     if not inference.acquire(timeout=3):
         raise HTTPException(status_code=503, detail='Central Bikol speech is busy. Try again.')
     try:
-        content = synthesize(str(Path(folder).resolve()), spoken)
+        content = synthesize(folder, spoken)
     except Exception:
         logger.exception('Central Bikol voice could not run')
         raise HTTPException(status_code=503, detail='Central Bikol speech could not play') from None

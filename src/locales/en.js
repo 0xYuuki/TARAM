@@ -1,4 +1,6 @@
 export default {
+  approximateWordAudio: 'AI voice · approximate',
+  recordedWordAudio: 'Speaker recording',
   tutorExamples: "Examples",
   playIndividualWords: 'Listen to each word',
   hideIndividualWords: 'Hide individual words',

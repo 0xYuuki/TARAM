@@ -1,7 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useText } from './languageContext';
 import { playPronunciation } from './pronunciationPlayer';
+import { requestCorpus } from './reviewedCorpus';
 import { API_URL } from './sync';
 import { Icon, palette, styles } from './ui';
 
@@ -13,20 +14,22 @@ export function WordAudioProvider({ children }) {
   const current = useRef(null);
   const rate = slow ? 0.78 : 1;
 
-  const release = useCallback(id => {
+  const release = useCallback((id, keepSource = false) => {
     const playback = current.current;
     if (!playback || (id !== undefined && playback.id !== id)) return;
     current.current = null;
     clearTimeout(playback.timeout);
     playback.stop?.();
-    setStatus(null);
+    if (!keepSource) setStatus(null);
+    else setStatus(previous => previous?.id === playback.id ? { ...previous, state: 'ready' } : previous);
   }, []);
 
   const toggle = useCallback((id, text, uri) => {
     const cancelling = current.current?.id === id;
     release();
     if (cancelling) return;
-    const url = uri || (API_URL && `${API_URL}/v1/speech/pronunciation?text=${encodeURIComponent(text)}`);
+    const query = `?text=${encodeURIComponent(text)}`;
+    const url = uri || (API_URL && `${API_URL}/v1/speech/pronunciation${query}`);
     if (!url) {
       setStatus({ id, state: 'offline' });
       return;
@@ -34,7 +37,12 @@ export function WordAudioProvider({ children }) {
 
     const playback = { id };
     current.current = playback;
-    setStatus({ id, state: 'loading' });
+    setStatus({ id, state: 'loading', playback, source: uri ? { kind: 'recorded' } : null });
+    if (!uri) {
+      requestCorpus(`/v1/speech/pronunciation/source${query}`).then(source => {
+        setStatus(previous => previous?.playback === playback ? { ...previous, source } : previous);
+      }).catch(() => {});
+    }
     const failed = () => {
       if (current.current !== playback) return;
       release(id);
@@ -46,9 +54,10 @@ export function WordAudioProvider({ children }) {
         playing() {
           if (current.current !== playback) return;
           clearTimeout(playback.timeout);
-          setStatus(previous => previous?.id === id && previous.state === 'playing' ? previous : { id, state: 'playing' });
+          setStatus(previous => previous?.playback === playback && previous.state !== 'playing'
+            ? { ...previous, state: 'playing' } : previous);
         },
-        ended() { if (current.current === playback) release(id); },
+        ended() { if (current.current === playback) release(id, true); },
         failed,
       });
       if (current.current === playback) playback.stop = stop;
@@ -90,6 +99,7 @@ export function WordAudio({ text, uri, onPlayingChange, disabled = false }) {
   const id = useId();
   const { status, toggle, release } = useContext(Context);
   const state = status?.id === id ? status.state : null;
+  const source = status?.id === id ? status.source : null;
   const playing = state === 'playing';
   const loading = state === 'loading';
   useEffect(() => () => release(id), [id, release, text, uri]);
@@ -114,6 +124,14 @@ export function WordAudio({ text, uri, onPlayingChange, disabled = false }) {
       {(state === 'error' || state === 'offline') && <Text style={screen.message} accessibilityLiveRegion="polite">
         {t(state === 'offline' ? 'wordAudioOffline' : 'wordAudioUnavailable')}
       </Text>}
+      {source?.kind === 'synthetic' && <Text style={screen.source} accessibilityLiveRegion="polite">{t('approximateWordAudio')}</Text>}
+      {source?.kind === 'recorded' && (source.url ? <Pressable accessibilityRole="link"
+        accessibilityLabel={[t('recordedWordAudio'), source.source, source.creator, source.license].filter(Boolean).join(' · ')}
+        onPress={() => { if (source.url.startsWith('https://')) void Linking.openURL(source.url).catch(() => {}); }}>
+        <Text style={[screen.source, screen.link]}>
+          {[t('recordedWordAudio'), source.creator || source.source, source.license].filter(Boolean).join(' · ')}
+        </Text>
+      </Pressable> : <Text style={screen.source}>{t('recordedWordAudio')}</Text>)}
     </View>
   );
 }
@@ -121,6 +139,8 @@ export function WordAudio({ text, uri, onPlayingChange, disabled = false }) {
 const screen = StyleSheet.create({
   control: { alignSelf: 'flex-end' },
   message: { color: palette.rust, width: 100, alignSelf: 'flex-end', textAlign: 'right', fontSize: 12, marginTop: 4 },
+  source: { color: palette.muted, maxWidth: 116, alignSelf: 'flex-end', textAlign: 'right', fontSize: 11, marginTop: 4 },
+  link: { color: palette.green, textDecorationLine: 'underline' },
   speed: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44,
     paddingHorizontal: 9, borderRadius: 12, borderColor: palette.line, borderWidth: 1, backgroundColor: palette.surface },
 });

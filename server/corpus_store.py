@@ -2,6 +2,7 @@ import hashlib
 import json
 import math
 import re
+import unicodedata
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
@@ -211,6 +212,21 @@ def escaped_contains(text):
     return '%' + normalize(text).replace('!', '!!').replace('%', '!%').replace('_', '!_') + '%'
 
 
+def dictionary_order(expression, meaning, identifier):
+    folded = ''.join(char for char in unicodedata.normalize('NFKD', expression.lower())
+                     if not unicodedata.category(char).startswith('M'))
+    headword = re.sub(r'^[\W_]+|[\W_]+$', '', folded)
+    letter = headword[0].upper() if headword and 'a' <= headword[0] <= 'z' else '#'
+    return letter, headword, meaning.lower(), identifier
+
+
+def dictionary_page(rows, key, letter, limit, offset):
+    entries = [(key(row), row) for row in rows]
+    entries = [entry for entry in entries if not letter or entry[0][0] == letter]
+    entries.sort(key=lambda entry: (entry[0][0] == '#', entry[0]))
+    return [row for _, row in entries[offset:offset + limit]], len(entries)
+
+
 def translation_result(db, mark, row):
     translation_id, expression, meaning, language, track = row
     references = query(db, mark, '''SELECT DISTINCT s.title, s.url, s.license, s.license_url, c.source_revision
@@ -226,13 +242,13 @@ def source_result(row):
     return dict(zip(('title', 'url', 'license', 'licenseUrl', 'revision'), row))
 
 
-def list_vocabulary(db, mark, track, term='', limit=50, offset=0):
+def list_vocabulary(db, mark, track, term='', limit=50, offset=0, *, letter=''):
     term = escaped_contains(term)
     rows = query(db, mark, f'''SELECT {TRANSLATION_FIELDS} FROM translations t JOIN vocabulary v ON v.id = t.vocabulary_id
         WHERE v.track IN ('shared', ?) AND {PUBLIC_TRANSLATION}
-        AND (v.search_text LIKE ? ESCAPE '!' OR t.search_text LIKE ? ESCAPE '!')
-        ORDER BY v.search_text, t.search_text, t.id LIMIT ? OFFSET ?''', (track, term, term, limit, offset)).fetchall()
-    return [translation_result(db, mark, row) for row in rows]
+        AND (v.search_text LIKE ? ESCAPE '!' OR t.search_text LIKE ? ESCAPE '!')''', (track, term, term))
+    page, _ = dictionary_page(rows, lambda row: dictionary_order(row[1], row[2], row[0]), letter, limit, offset)
+    return [translation_result(db, mark, row) for row in page]
 
 
 def set_vocabulary_preview(db, mark, enabled):
@@ -264,12 +280,11 @@ def prototype_vocabulary(db, mark, track=None):
                'sources': [source_result(reference)]}
 
 
-def list_vocabulary_preview(db, mark, term, limit, offset):
+def list_vocabulary_preview(db, mark, term, limit, offset, *, letter=''):
     term = normalize(term)
     items = [item for item in prototype_vocabulary(db, mark)
              if term in normalize(item['expression']) or term in normalize(item['meaning'])]
-    items.sort(key=lambda item: (normalize(item['expression']), normalize(item['meaning']), item['id']))
-    return items[offset:offset + limit], len(items)
+    return dictionary_page(items, lambda item: dictionary_order(item['expression'], item['meaning'], item['id']), letter, limit, offset)
 
 
 def save_lesson(db, mark, key, track, title, description, item_ids):

@@ -107,6 +107,38 @@ class CorpusTest(unittest.TestCase):
             set_vocabulary_preview(db, mark, False)
         self.assertFalse(self.client.get(path + '&view=auto').json()['previewAvailable'])
 
+    def test_dictionary_letter_applies_before_pagination_and_combines_with_search(self):
+        raw = self.root / 'en_bik.jsonl'
+        raw.write_text(''.join(json.dumps(item) + '\n' for item in (
+            smol('morning', 'Ága'), smol('child', '‘aki'), smol('animal, dog', 'Áyam'),
+            smol('animal, fish', 'sira'), smol('water', 'tubig'), smol('year', '2026 na taon'),
+        )), encoding='utf-8')
+        manifest = self.root / 'alphabet.jsonl'
+        prepare('smol', [raw], manifest)
+        with connect() as (db, mark), manifest.open(encoding='utf-8') as stream:
+            import_candidates(db, mark, stream)
+            set_vocabulary_preview(db, mark, True)
+
+        def page(**params):
+            return self.client.get('/v1/corpus/vocabulary', params={'track': 'naga', **params})
+
+        imported = page(view='preview', letter='a', limit=2).json()
+        self.assertEqual((imported['total'], imported['nextOffset']), (3, 2))
+        self.assertEqual([item['expression'] for item in imported['items']], ['Ága', '‘aki'])
+        self.assertEqual(page(view='preview', letter='A', offset=2).json()['items'][0]['expression'], 'Áyam')
+        self.assertEqual([item['expression'] for item in page(view='preview', q='animal', letter='A').json()['items']], ['Áyam'])
+        self.assertEqual(page(view='preview', letter='#').json()['items'][0]['expression'], '2026 na taon')
+        self.assertEqual(page(view='preview').json()['items'][-1]['expression'], '2026 na taon')
+        self.assertEqual(page(letter='AB').status_code, 422)
+        with connect() as (db, mark):
+            for candidate in review_queue(db, mark, 'vocabulary', 10):
+                review(db, mark, candidate['id'], 'approved', 'test-reviewer', 'naga')
+        reviewed = page(letter='A', limit=2).json()
+        self.assertEqual(reviewed['nextOffset'], 2)
+        self.assertEqual([item['expression'] for item in reviewed['items']], ['Ága', '‘aki'])
+        self.assertEqual(page(q='water', letter='T').json()['items'][0]['expression'], 'tubig')
+        self.assertEqual(page(q='water', letter='B').json()['items'], [])
+
     def test_imported_flashcards_and_prototype_alpaca_example(self):
         source = self.root / 'en_bik.jsonl'
         numbers = [('one', 'saro'), ('two', 'duwa'), ('three', 'tolo'), ('four', 'apat'), ('five', 'lima')]

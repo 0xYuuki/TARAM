@@ -328,7 +328,8 @@ function Shell() {
           {tab === 'learn' && view === 'lesson' && session.current && <Lesson key={session.current.id} lesson={session.current.lesson} onClose={() => setView('home')} onComplete={completeLesson} />}
           {tab === 'learn' && view === 'guided' && progress.guidedSession && <GuidedLesson state={progress.guidedSession} tutorId={progress.tutorId}
             onTutorChange={chooseTutor} onClose={() => setView('home')} onChange={changeGuided} onComplete={completeGuided} />}
-          {tab === 'learn' && view === 'dictionary' && <Dictionary track={track} onClose={() => setView('home')} />}
+          {tab === 'learn' && view === 'dictionary' && <Dictionary track={track} onClose={() => setView('home')}
+            onPageChange={() => scroller.current?.scrollTo({ y: 0, animated: false })} />}
           {tab === 'learn' && view === 'compare' && <Compare onClose={() => setView('home')} />}
           {tab === 'learn' && view === 'result' && <View style={styles.card}>
             <Icon name="check-circle" size={36} color={palette.green} />

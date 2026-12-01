@@ -213,9 +213,9 @@ function Shell() {
   const lessons = useMemo(() => [...UNITS.map(unit => getLesson(track.id, unit.id)), ...reviewed], [track.id, reviewed]);
   const lesson = lessons.find(item => item.unitId === unitId) ?? lessons[0];
 
-  function changeTab(next) {
+  function changeTab(next, nextView = 'home') {
     setNotice('');
-    setView('home');
+    setView(nextView);
     setTab(next);
   }
 
@@ -287,8 +287,12 @@ function Shell() {
   const uniqueCards = new Map(lessons.flatMap(item => item.cards.map(card => [card.id, card])));
   for (const card of NAGA_MEETING.cards) uniqueCards.set(card.id, card);
   const due = [...uniqueCards.values()].filter(card => courseReview(progress.reviews, card.id)?.dueAt <= now);
-  const guided = { lesson: NAGA_MEETING, label: progress.guidedSession ? 'guidedContinue'
-    : completed.has(NAGA_MEETING.id) ? 'practiceAgain' : 'guidedStart' };
+  const guidedCompleted = completed.has(NAGA_MEETING.id);
+  const nextLesson = guidedCompleted && !progress.guidedSession && lessons.find(item => !completed.has(item.id));
+  const nextAction = nextLesson
+    ? { lesson: nextLesson, label: 'startNextLesson', onPress: () => startLesson(nextLesson) }
+    : { lesson: NAGA_MEETING, label: progress.guidedSession ? 'guidedContinue' : guidedCompleted ? 'practiceAgain' : 'guidedStart',
+      onPress: startGuided };
   const guidedResult = result && progress.guidedResults[result.id];
 
   const content = (
@@ -311,7 +315,8 @@ function Shell() {
           {!!notice && <Text accessibilityLiveRegion="polite" style={screen.notice}>{t(notice)}</Text>}
           {saveError && <Text accessibilityLiveRegion="polite" style={styles.status}>{t('saveError')}</Text>}
           {tab === 'learn' && view === 'home' && <LearnHome lessons={lessons} offline={progress.offline.map(courseLessonId)} completed={completed}
-            guided={guided} onGuided={startGuided}
+            nextAction={nextAction} reviewCount={due.length} onReview={() => changeTab('practice', 'review')}
+            guidedReplay={nextLesson ? NAGA_MEETING : null} onGuided={startGuided}
             onStart={startLesson} onDownload={saveOffline}
             onDictionary={() => { setNotice(''); setView('dictionary'); }} />}
           {tab === 'learn' && view === 'lesson' && session.current && <Lesson key={session.current.id} lesson={session.current.lesson} onClose={() => setView('home')} onComplete={completeLesson} />}
@@ -327,6 +332,7 @@ function Shell() {
             <Button onPress={() => setView('home')}>{t('backToLearn')}</Button>
           </View>}
           {tab === 'practice' && <Practice track={track} card={lesson.cards[0]} due={due}
+            onBackToLearn={view === 'review' ? () => changeTab('learn') : undefined}
             onReview={(id, correct) => { void update(value => recordReview(value, id, correct)); }} />}
           {tab === 'progress' && <Progress progress={progress} syncing={syncing} onSync={() => { void syncNow(); }}
             onRemove={id => { void update(value => ({ ...value, offline: value.offline.filter(item => courseLessonId(item) !== id) })); }} />}

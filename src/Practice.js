@@ -203,7 +203,7 @@ function Pronunciation({ card }) {
   );
 }
 
-function Review({ cards, onReview }) {
+function Review({ cards, onReview, showTitle = true }) {
   const t = useText();
   const [revealed, setRevealed] = useState(false);
   const card = cards[0];
@@ -215,7 +215,7 @@ function Review({ cards, onReview }) {
 
   return (
     <View style={styles.card}>
-      <View style={styles.row}><Icon name="repeat" color={palette.green} /><Text style={styles.strong}>{t('wordReview')}</Text></View>
+      {showTitle && <View style={styles.row}><Icon name="repeat" color={palette.green} /><Text style={styles.strong}>{t('wordReview')}</Text></View>}
       {card ? <>
         <Text style={styles.body}>{t('reviewsDue', { count: cards.length, meaning: cardMeaning(t, card) })}</Text>
         {card.validationStatus === 'pending' && <Text style={styles.caption}>{t('importedPrototype')}</Text>}
@@ -267,19 +267,23 @@ function Listening() {
   );
 }
 
-export function Practice({ track, card, due, onReview }) {
+export function Practice({ track, card, due, onBackToLearn, onReview }) {
   const t = useText();
+  const reviewing = Boolean(onBackToLearn);
 
   return (
     <>
       <View style={styles.row}>
-        <View style={styles.rowText}><Heading title={t('practice')} /></View>
+        {reviewing && <IconButton icon="arrow-left" label={t('backToLearn')} onPress={onBackToLearn} />}
+        <View style={styles.rowText}><Heading title={t(reviewing ? 'wordReview' : 'practice')} /></View>
         <PronunciationSpeed />
       </View>
-      <Tutor key={track.id} track={track} />
-      <Review cards={due} onReview={onReview} />
-      <Listening />
-      <Pronunciation key={card.id} card={card} />
+      {!reviewing && <Tutor key={track.id} track={track} />}
+      <Review cards={due} onReview={onReview} showTitle={!reviewing} />
+      {!reviewing && <>
+        <Listening />
+        <Pronunciation key={card.id} card={card} />
+      </>}
     </>
   );
 }

@@ -6,24 +6,30 @@ import { cardMeaning } from './reviewedCorpus';
 import { Button, Heading, Icon, IconButton, palette, styles } from './ui';
 import { PronunciationSpeed, WordAudio } from './WordAudio';
 
-export function LearnHome({ lessons, offline, completed, guided, onGuided, onDownload, onStart, onDictionary }) {
+export function LearnHome({ lessons, offline, completed, nextAction, reviewCount, onReview, guidedReplay, onGuided, onDownload, onStart, onDictionary }) {
   const t = useText();
+  const mainTitle = nextAction.lesson.title ?? t(nextAction.lesson.titleKey);
+  const listedLessons = guidedReplay ? [{ ...guidedReplay, icon: 'message-circle' }, ...lessons] : lessons;
 
   return (
     <>
-      <View style={screen.guided}>
-        <Text accessibilityRole="header" style={screen.guidedTitle}>{t(guided.lesson.titleKey)}</Text>
-        <Button kind="bright" icon="arrow-right" style={screen.guidedAction} onPress={onGuided}>{t(guided.label)}</Button>
+      <View style={screen.featured}>
+        <Text accessibilityRole="header" style={screen.featuredTitle}>{mainTitle}</Text>
+        <Button kind="bright" icon="arrow-right" style={screen.featuredAction} onPress={nextAction.onPress}>{t(nextAction.label)}</Button>
       </View>
+      {reviewCount > 0 && <Button kind="secondary" icon="repeat" onPress={onReview}>
+        {t(reviewCount === 1 ? 'reviewOneWord' : 'reviewWords', { count: reviewCount })}
+      </Button>}
       <Button kind="secondary" icon="search" onPress={onDictionary}>{t('dictionary')}</Button>
       <Heading title={t('yourLessons')} detail={t('courseName')} />
-      <View style={styles.list}>{lessons.map((item, index) => {
+      <View style={styles.list}>{listedLessons.map((item, index) => {
         const itemTitle = item.title ?? t(item.titleKey);
         const saved = offline.includes(item.id);
+        const guided = item.id === guidedReplay?.id;
         return (
           <View key={item.id} style={[styles.row, styles.listRow, index > 0 && styles.divider]}>
             <Pressable accessibilityRole="button" accessibilityLabel={t('openLesson', { lesson: itemTitle })}
-              onPress={() => onStart(item)} style={({ pressed }) => [styles.row, screen.lessonLink, pressed && styles.pressed]}>
+              onPress={guided ? onGuided : () => onStart(item)} style={({ pressed }) => [styles.row, screen.lessonLink, pressed && styles.pressed]}>
               <View style={screen.lessonIcon}><Icon name={item.icon} color={palette.green} /></View>
               <View style={styles.rowText}>
                 <Text style={styles.strong}>{itemTitle}</Text>
@@ -31,7 +37,7 @@ export function LearnHome({ lessons, offline, completed, guided, onGuided, onDow
                   completed.has(item.id) && t('completed')].filter(Boolean).join(' · ')}</Text>
               </View>
             </Pressable>
-            {item.cached !== false && <IconButton icon={saved ? 'check' : 'download'} label={t(saved ? 'savedOffline' : 'saveOffline', { lesson: itemTitle })}
+            {!guided && item.cached !== false && <IconButton icon={saved ? 'check' : 'download'} label={t(saved ? 'savedOffline' : 'saveOffline', { lesson: itemTitle })}
               selected={saved} disabled={saved} onPress={() => onDownload(item)} />}
           </View>
         );
@@ -135,9 +141,9 @@ export function Lesson({ lesson, onClose, onComplete }) {
 
 const screen = StyleSheet.create({
   option: { minHeight: 44, justifyContent: 'center' },
-  guided: { backgroundColor: palette.forest, borderRadius: 22, padding: 20, gap: 16 },
-  guidedTitle: { color: palette.surface, fontSize: 29, lineHeight: 34, fontWeight: '800', letterSpacing: -0.7 },
-  guidedAction: { alignSelf: 'flex-start' },
+  featured: { backgroundColor: palette.forest, borderRadius: 22, padding: 20, gap: 16 },
+  featuredTitle: { color: palette.surface, fontSize: 29, lineHeight: 34, fontWeight: '800', letterSpacing: -0.7 },
+  featuredAction: { alignSelf: 'flex-start' },
   lessonIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.mint },
   lessonLink: { flex: 1, minHeight: 48 },
   bar: { height: 8, borderRadius: 6, backgroundColor: '#DDE5DA', overflow: 'hidden' },

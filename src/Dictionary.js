@@ -112,7 +112,14 @@ export function Dictionary({ track, onClose, onPageChange }) {
   const notice = current?.error ? 'dictionaryOffline' : useSamples && data && sections.length ? 'dictionaryReviewPending'
     : useSamples && sections.length ? 'prototypeNotice' : null;
 
-  function submit() { setSearch({ ...search, term: input.trim(), offset: 0 }); }
+  function submit() { setSearch(previous => ({ ...previous, term: input.trim(), offset: 0 })); }
+
+  function changeInput(value) {
+    setInput(value);
+    if (value !== '' || !search.term) return;
+    setSearch(previous => ({ ...previous, term: '', offset: 0 }));
+    onPageChange();
+  }
 
   function openView(view) { setSearch({ ...search, offset: 0, view }); }
 
@@ -129,9 +136,10 @@ export function Dictionary({ track, onClose, onPageChange }) {
         <PronunciationSpeed />
       </View>
       <View style={styles.row}>
-        <TextInput value={input} onChangeText={setInput} accessibilityLabel={t('dictionaryQuery')}
+        <TextInput value={input} onChangeText={changeInput} accessibilityLabel={t('dictionaryQuery')}
           maxLength={160} placeholder={t('dictionaryQuery')} placeholderTextColor={palette.muted}
           returnKeyType="search" onSubmitEditing={submit} style={screen.input} />
+        {!!input && <IconButton icon="x" label={t('dictionaryClearSearch')} onPress={() => changeInput('')} />}
         <IconButton icon="search" label={t('findExpression')} onPress={submit} />
       </View>
       {previewAvailable && <View style={styles.row}>

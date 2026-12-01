@@ -77,6 +77,7 @@ export default {
   offlineAvailable: 'Naka-save na ang aralin at magagamit kahit walang internet.',
   dictionary: 'Diksiyonaryo',
   dictionaryQuery: 'Salitang Bikol o kahulugan',
+  dictionaryClearSearch: 'Burahin ang hinahanap',
   dictionaryLoading: 'Naghahanap ng mga pahayag…',
   dictionaryOffline: "Hindi magamit ang mga nasuring salita. Mga halimbawa ang ipinapakita.",
   dictionaryReviewPending: "Walang tugma sa mga nasuring salita. Mga halimbawa ang ipinapakita.",

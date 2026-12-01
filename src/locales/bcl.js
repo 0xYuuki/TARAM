@@ -77,6 +77,7 @@ export default {
   offlineAvailable: 'Na-save an leksyon asin magagamit maski mayong internet.',
   dictionary: 'Diksiyonaryo',
   dictionaryQuery: 'Tataramon sa Bikol o kahulugan',
+  dictionaryClearSearch: 'Haleon an hinahanap',
   dictionaryLoading: 'Naghahanap nin mga tataramon…',
   dictionaryOffline: "Dai magagamit an nasuring tataramon. Mga halimbawa an mahihiling.",
   dictionaryReviewPending: "Mayong tugma sa nasuring tataramon. Mga halimbawa an mahihiling.",

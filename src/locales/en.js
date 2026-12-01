@@ -77,6 +77,7 @@ export default {
   offlineAvailable: 'Lesson saved for offline use.',
   dictionary: 'Dictionary',
   dictionaryQuery: 'Bikol word or meaning',
+  dictionaryClearSearch: 'Clear search',
   dictionaryLoading: 'Looking up expressions…',
   dictionaryOffline: "Reviewed words unavailable. Showing samples.",
   dictionaryReviewPending: "No reviewed matches. Showing samples.",

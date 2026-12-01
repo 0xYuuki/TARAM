@@ -7,8 +7,6 @@ import { ReferenceAudio } from './ReferenceAudio';
 import { requestCorpus } from './reviewedCorpus';
 import { matchReply } from './roleplayMatcher';
 import { API_URL } from './sync';
-import { TutorAvatar, TutorPicker } from './TutorIdentity';
-import { getTutorProfile } from './tutorProfiles';
 import { Button, Heading, IconButton, palette, styles } from './ui';
 import { usePracticeRecording, useSpeechAvailable } from './usePracticeRecording';
 import { PronunciationSpeed, WordAudio } from './WordAudio';
@@ -110,10 +108,8 @@ function StudyCard({ card }) {
   );
 }
 
-function RoleplayTurn({ state, tutorId, onTutorChange, onChange, onFinishTurn }) {
+function RoleplayTurn({ state, onChange, onFinishTurn }) {
   const t = useText();
-  const profile = getTutorProfile(tutorId);
-  const [speaking, setSpeaking] = useState(false);
   const turn = lesson.turns[state.step];
   const last = state.step === lesson.turns.length - 1;
   const speechAvailable = useSpeechAvailable();
@@ -140,13 +136,9 @@ function RoleplayTurn({ state, tutorId, onTutorChange, onChange, onFinishTurn })
   return (
     <>
       <Heading title={t(turn.goalKey)} />
-      <TutorPicker id={profile.id} onSelect={onTutorChange} />
-      <View style={[styles.card, styles.row]}>
-        <TutorAvatar id={profile.id} speaking={speaking} />
-        <View style={styles.rowText}>
-          <Text style={styles.strong}>{turn.prompt}</Text>
-        </View>
-        <WordAudio text={turn.prompt} onPlayingChange={setSpeaking} disabled={busy} />
+      <View style={[styles.card, styles.row, screen.dialogue]}>
+        <Text style={[screen.phrase, styles.rowText]}>{turn.prompt}</Text>
+        <WordAudio text={turn.prompt} disabled={busy} />
       </View>
       {waiting ? <View style={styles.card} accessibilityLiveRegion="polite">
         {state.feedback !== 'hint' && <Text style={styles.strong}>{t(`guidedOutcome.${state.feedback}`)}</Text>}
@@ -182,7 +174,7 @@ function RoleplayTurn({ state, tutorId, onTutorChange, onChange, onFinishTurn })
   );
 }
 
-export function GuidedLesson({ state, tutorId, onTutorChange, onClose, onChange, onComplete }) {
+export function GuidedLesson({ state, onClose, onChange, onComplete }) {
   const t = useText();
   const card = lesson.cards[state.step];
   const roleplay = state.phase === 'roleplay';
@@ -216,8 +208,7 @@ export function GuidedLesson({ state, tutorId, onTutorChange, onClose, onChange,
       </>}
       {state.phase === 'listening' && <ListeningQuestion state={state} onChange={onChange} />}
       {state.phase === 'quiz' && <QuizQuestion state={state} onChange={onChange} />}
-      {roleplay && <RoleplayTurn key={state.step} state={state} tutorId={tutorId} onTutorChange={onTutorChange}
-        onChange={onChange} onFinishTurn={advanceTurn} />}
+      {roleplay && <RoleplayTurn key={state.step} state={state} onChange={onChange} onFinishTurn={advanceTurn} />}
     </>
   );
 }
@@ -225,6 +216,7 @@ export function GuidedLesson({ state, tutorId, onTutorChange, onClose, onChange,
 const screen = StyleSheet.create({
   progress: { height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: palette.mint },
   filled: { height: 8, backgroundColor: palette.green },
+  dialogue: { backgroundColor: palette.mint, alignItems: 'flex-start' },
   phrase: { color: palette.forest, fontSize: 22, fontWeight: '800' },
   input: { minHeight: 49, padding: 12, fontSize: 16, color: palette.ink, borderRadius: 12, borderWidth: 1, borderColor: palette.line },
 });

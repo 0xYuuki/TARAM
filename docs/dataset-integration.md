@@ -137,7 +137,7 @@ $env:TARAM_COMMONS_PRONUNCIATION_DIR = 'local-data/commons-pronunciation'
 
 The import can be resumed by running the same command. If Commons returns a rate limit, the importer saves the clips it already downloaded and reports `rateLimited`.
 
-The [Meta MMS Central Bikol voice](https://huggingface.co/facebook/mms-tts-bcl) under CC BY-NC 4.0 supplies other expressions. TARAM marks this audio **AI voice · approximate** because stress or intonation can differ from a local speaker's. Both Haliya and Bulan use the same reference audio. The model and recordings stay outside Git.
+The [Meta MMS Central Bikol voice](https://huggingface.co/facebook/mms-tts-bcl) under CC BY-NC 4.0 supplies other expressions. TARAM marks this audio **AI voice · approximate** because stress or intonation can differ from a local speaker's. The model and recordings stay outside Git.
 
 ## Enable and evaluate Whisper
 

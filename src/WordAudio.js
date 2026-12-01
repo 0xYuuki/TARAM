@@ -94,7 +94,7 @@ export function PronunciationSpeed() {
   </Pressable>;
 }
 
-export function WordAudio({ text, uri, onPlayingChange, disabled = false }) {
+export function WordAudio({ text, uri, disabled = false }) {
   const t = useText();
   const id = useId();
   const { status, toggle, release } = useContext(Context);
@@ -106,12 +106,6 @@ export function WordAudio({ text, uri, onPlayingChange, disabled = false }) {
   useEffect(() => {
     if (disabled) release(id);
   }, [disabled, id, release]);
-  useEffect(() => {
-    if (playing && onPlayingChange) {
-      onPlayingChange(true);
-      return () => onPlayingChange(false);
-    }
-  }, [onPlayingChange, playing]);
   return (
     <View>
       <Pressable accessibilityRole="button" accessibilityLabel={t(loading || playing ? 'stopWordAudio' : 'playWordAudio', { word: text })}

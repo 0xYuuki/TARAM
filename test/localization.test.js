@@ -20,7 +20,7 @@ test('each language covers the interface keys and keeps their interpolation valu
 });
 
 test('profiles keep their language, track, and progress and migrate older saves to English', () => {
-  const existing = { trackId: 'partido', offline: ['partido'], attempts: [{ id: 'example' }] };
+  const existing = { trackId: 'partido', tutorId: 'haliya', offline: ['partido'], attempts: [{ id: 'example' }] };
   assert.equal(restoreProgress(existing).appLanguage, 'en');
   assert.equal(restoreProgress({ appLanguage: 'unsupported' }).appLanguage, 'en');
   const restored = restoreProgress(JSON.parse(JSON.stringify({ ...existing, appLanguage: 'bcl' })));
@@ -28,16 +28,6 @@ test('profiles keep their language, track, and progress and migrate older saves 
   assert.equal(restored.trackId, existing.trackId);
   assert.deepEqual(restored.offline, ['partido-first-greetings']);
   assert.deepEqual(restored.attempts, existing.attempts);
-});
-
-test('the tutor choice persists independently of track and language, with Bulan as the fallback', () => {
-  const existing = { trackId: 'partido', appLanguage: 'tl' };
-  assert.equal(restoreProgress(existing).tutorId, 'bulan');
-  assert.equal(restoreProgress({ ...existing, tutorId: 'unknown' }).tutorId, 'bulan');
-  const restored = restoreProgress(JSON.parse(JSON.stringify({ ...existing, tutorId: 'haliya' })));
-  assert.equal(restored.tutorId, 'haliya');
-  assert.equal(restored.trackId, 'partido');
-  assert.equal(restored.appLanguage, 'tl');
 });
 
 test('the localized tutor prompts continue to use the selected Bikol track', () => {

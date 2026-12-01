@@ -8,8 +8,6 @@ import { ReferenceAudio } from './ReferenceAudio';
 import { cardMeaning, requestCorpus } from './reviewedCorpus';
 import { API_URL } from './sync';
 import { createTutor } from './tutor';
-import { getTutorProfile } from './tutorProfiles';
-import { TutorAvatar, TutorPicker } from './TutorIdentity';
 import { usePracticeRecording, useSpeechAvailable } from './usePracticeRecording';
 import { Button, Heading, Icon, IconButton, palette, styles } from './ui';
 import { PronunciationSpeed, WordAudio } from './WordAudio';
@@ -17,17 +15,17 @@ import { PronunciationSpeed, WordAudio } from './WordAudio';
 const tutor = createTutor(CORPUS, { includeDrafts: true });
 const prompts = ['promptMorning', 'promptExcuse', 'promptMarket'];
 
-function Tutor({ track, tutorId, onTutorChange }) {
+function Tutor({ track }) {
   const t = useText();
-  const profile = getTutorProfile(tutorId);
   const [query, setQuery] = useState('');
   const [scenario, setScenario] = useState('general');
   const [answer, setAnswer] = useState(null);
-  const [speaking, setSpeaking] = useState(false);
   const [pending, setPending] = useState(false);
   const [example, setExample] = useState(null);
   const [tools, setTools] = useState(null);
   const requestVersion = useRef(0);
+  const disclosures = [['examples', t('tutorExamples')]];
+  if (!API_URL) disclosures.unshift(['scenarios', t(`scenario.${scenario}`)]);
 
   useEffect(() => () => { requestVersion.current += 1; }, []);
   useEffect(() => {
@@ -72,18 +70,14 @@ function Tutor({ track, tutorId, onTutorChange }) {
 
   return (
     <View style={styles.card}>
-      <View style={styles.row}>
-        <TutorAvatar id={profile.id} speaking={speaking} />
-        <Heading title={t('conversationTutor')} />
-      </View>
-      <TutorPicker id={profile.id} onSelect={onTutorChange} />
+      <Heading title={t('conversationTutor')} />
       <View style={styles.row}>
         <TextInput accessibilityLabel={t('tutorInput')} value={query} onChangeText={setQuery} onSubmitEditing={() => submit()}
           returnKeyType="search" maxLength={240} placeholder={t('tutorPlaceholder')} placeholderTextColor={palette.muted} style={screen.input} />
         <IconButton icon="search" label={t('findExpression')} disabled={!query.trim()} onPress={() => submit()} />
       </View>
       <View style={screen.chips}>
-        {[['scenarios', t(`scenario.${scenario}`)], ['examples', t('tutorExamples')]].map(([key, label]) => (
+        {disclosures.map(([key, label]) => (
           <Pressable key={key} accessibilityRole="button" aria-expanded={tools === key}
             onPress={() => setTools(tools === key ? null : key)} style={screen.disclosure}>
             <Text style={styles.caption}>{label}</Text><Icon name={tools === key ? 'chevron-up' : 'chevron-down'} size={15} />
@@ -113,7 +107,7 @@ function Tutor({ track, tutorId, onTutorChange }) {
           <Text style={styles.eyebrow}>{t(answer.entry.validationStatus === 'pending' ? 'importedPrototype' : 'reviewedCorpus')}</Text>
           <View style={styles.row}>
             <Text style={[screen.phrase, styles.rowText]}>{answer.entry.expression}</Text>
-            <WordAudio text={answer.entry.expression} uri={answer.entry.audioUri} onPlayingChange={setSpeaking} />
+            <WordAudio text={answer.entry.expression} uri={answer.entry.audioUri} />
           </View>
           <Text style={styles.body}>{answer.entry.meaning}</Text>
           <SourceLinks sources={answer.entry.sources} />
@@ -125,7 +119,7 @@ function Tutor({ track, tutorId, onTutorChange }) {
             <Button style={styles.rowText} kind="secondary" onPress={() => setAnswer({ kind: 'reviewed', entry })}>
               {`${entry.expression} · ${entry.meaning}`}
             </Button>
-            <WordAudio text={entry.expression} uri={entry.audioUri} onPlayingChange={setSpeaking} />
+            <WordAudio text={entry.expression} uri={entry.audioUri} />
           </View>)}
         </>}
         {answer.kind === 'knowledge' && <>
@@ -137,7 +131,7 @@ function Tutor({ track, tutorId, onTutorChange }) {
           <Text style={styles.caption}>{t('sample')}</Text>
           <View style={styles.row}>
             <Text style={[screen.phrase, styles.rowText]}>{answer.entry.expression}</Text>
-            <WordAudio text={answer.entry.expression} uri={answer.entry.audioUri} onPlayingChange={setSpeaking} />
+            <WordAudio text={answer.entry.expression} uri={answer.entry.audioUri} />
           </View>
           {answer.entry.usage && <Text style={styles.body}>{t(`usage.${answer.entry.conceptId}`)}</Text>}
         </>}
@@ -273,7 +267,7 @@ function Listening() {
   );
 }
 
-export function Practice({ track, card, due, tutorId, onTutorChange, onReview }) {
+export function Practice({ track, card, due, onReview }) {
   const t = useText();
 
   return (
@@ -282,7 +276,7 @@ export function Practice({ track, card, due, tutorId, onTutorChange, onReview })
         <View style={styles.rowText}><Heading title={t('practice')} /></View>
         <PronunciationSpeed />
       </View>
-      <Tutor key={track.id} track={track} tutorId={tutorId} onTutorChange={onTutorChange} />
+      <Tutor key={track.id} track={track} />
       <Review cards={due} onReview={onReview} />
       <Listening />
       <Pronunciation key={card.id} card={card} />

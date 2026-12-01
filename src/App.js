@@ -221,10 +221,6 @@ function Shell() {
     setTab(next);
   }
 
-  function chooseTutor(id) {
-    if (id !== stateRef.current.tutorId) void update(value => ({ ...value, tutorId: id }));
-  }
-
   function startGuided() {
     const id = stateRef.current.guidedSession?.id ?? randomUUID();
     void update(value => ({ ...value, trackId: NAGA_MEETING.trackId, guidedSession: value.guidedSession ?? createGuidedSession(id) }));
@@ -326,8 +322,8 @@ function Shell() {
             onDictionary={() => { setNotice(''); setView('dictionary'); }}
             onTrack={id => { setNotice(''); void update(value => ({ ...value, trackId: id })); }} />}
           {tab === 'learn' && view === 'lesson' && session.current && <Lesson key={session.current.id} lesson={session.current.lesson} onClose={() => setView('home')} onComplete={completeLesson} />}
-          {tab === 'learn' && view === 'guided' && progress.guidedSession && <GuidedLesson state={progress.guidedSession} tutorId={progress.tutorId}
-            onTutorChange={chooseTutor} onClose={() => setView('home')} onChange={changeGuided} onComplete={completeGuided} />}
+          {tab === 'learn' && view === 'guided' && progress.guidedSession && <GuidedLesson state={progress.guidedSession}
+            onClose={() => setView('home')} onChange={changeGuided} onComplete={completeGuided} />}
           {tab === 'learn' && view === 'dictionary' && <Dictionary track={track} onClose={() => setView('home')}
             onPageChange={() => scroller.current?.scrollTo({ y: 0, animated: false })} />}
           {tab === 'learn' && view === 'compare' && <Compare onClose={() => setView('home')} />}
@@ -338,8 +334,7 @@ function Shell() {
             <Text style={styles.body}>{t('reviewsScheduled')}</Text>
             <Button onPress={() => setView('home')}>{t('backToLearn')}</Button>
           </View>}
-          {tab === 'practice' && <Practice track={track} card={lesson.cards[0]} due={due} tutorId={progress.tutorId}
-            onTutorChange={chooseTutor}
+          {tab === 'practice' && <Practice track={track} card={lesson.cards[0]} due={due}
             onReview={(id, correct) => { void update(value => recordReview(value, id, correct)); }} />}
           {tab === 'progress' && <Progress progress={progress} syncing={syncing} onSync={() => { void syncNow(); }}
             onRemove={id => { void update(value => ({ ...value, offline: value.offline.filter(item => item !== id) })); }} />}

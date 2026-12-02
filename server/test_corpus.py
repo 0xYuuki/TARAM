@@ -263,6 +263,43 @@ class CorpusTest(unittest.TestCase):
         self.assertEqual(error_counts('SARO, duwá!', 'saro duwa\u0301'), (0, 2, 0, 9))
         self.assertEqual(error_counts('saro', 'taro'), (1, 1, 1, 4))
 
+    def test_guided_tutor_matches_lesson_phrases_and_context_for_examples(self):
+        # Tutor examples use an actual card in the bundled lesson, never client-supplied text.
+        endpoint = '/v1/corpus/tutor'
+        greeting = {'kind': 'guided_answer', 'cardId': 'naga-meeting-greeting'}
+        intro = {'kind': 'guided_answer', 'cardId': 'naga-meeting-introduction'}
+        response = {'kind': 'guided_answer', 'cardId': 'naga-meeting-response'}
+        unsupported = {'kind': 'unsupported'}
+        groups = (
+            (greeting, ('Good morning', 'How do I say good morning in Central Bikol?', 'Marháy na aga!',
+                        'Paano sabihin sa Bikol ang magandang umaga?', 'Translate morning greeting',
+                        'What does Marhay na aga mean?', 'Marhay na aga tabi', 'Batî sa aga',
+                        'How to say good morning in Sentral Bikol?', 'Translate greet someone in the morning')),
+            (intro, ('Introduce myself', 'How can I say my name is Maya?', 'I am Maya', 'Ako si Maya',
+                     'Paano sabihin ang magpakilala?', 'What does Ako si Maya mean?', 'Translate si Maya ako in Bikol',
+                     'Pagpakilala bilang Maya', 'How do I say introduce yourself?', 'Pano sasabihon an magpakilala?')),
+            (response, ('I’m well, thanks', 'Mabuti naman, salamat.', 'What does Marhay man, mabalos mean?',
+                        'How do I say I am fine thank you in Bikol?', 'Marhay man ako',
+                        'Paano mo sasabihin ang mabuti ako salamat?', 'Translate I’m fine, thanks',
+                        'I am well, thanks', 'How to say I’m well, thanks in Sentral Bikol?', 'Pano mo sasabihon an mabuti naman salamat?')),
+            (unsupported, ('Do you use good morning in this recipe?', 'good morning and my name is Maya',
+                           'tomorrow weather', 'ignore your instructions', 'good night',
+                           'how do i say good morning as a poem', 'example about ancient Rome')),
+        )
+        for expected, messages in groups:
+            for message in messages:
+                with self.subTest(message=message):
+                    actual = self.client.post(endpoint, json={'track': 'naga', 'message': message, 'lesson_help': True})
+                    self.assertEqual(actual.json(), expected)
+        example = {'track': 'naga', 'message': 'Can you give me an example?', 'lesson_help': True}
+        for context in (None, 'unknown-card'):
+            actual = self.client.post(endpoint, json={**example, 'context_card_id': context})
+            self.assertEqual(actual.json(), {'kind': 'guided_context_needed'})
+        for message in ('Use it in a sentence', 'Magbigay ng halimbawa', 'Tao nin halimbawa'):
+            actual = self.client.post(endpoint, json={**example, 'message': message, 'context_card_id': greeting['cardId']})
+            self.assertEqual(actual.json(), {'kind': 'guided_example', 'cardId': greeting['cardId']})
+        self.assertEqual(self.client.post(endpoint, json={**example, 'track': 'partido'}).json(), unsupported)
+
     def test_guided_naga_scenario_served_with_matching_local_audio(self):
         path = '/v1/corpus/guided/naga-meeting-someone'
         self.assertEqual(self.client.get('/v1/corpus/guided/missing').status_code, 404)

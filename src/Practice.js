@@ -3,9 +3,11 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { CORPUS, SCENARIOS } from './corpus';
 import { SourceLinks } from './Dictionary';
+import { NAGA_MEETING } from './guidedProgress';
 import { useText } from './languageContext';
 import { ReferenceAudio } from './ReferenceAudio';
 import { cardMeaning, requestCorpus } from './reviewedCorpus';
+import { matchReply, replyWords } from './roleplayMatcher';
 import { API_URL } from './sync';
 import { createTutor } from './tutor';
 import { usePracticeRecording, useSpeechAvailable } from './usePracticeRecording';
@@ -13,7 +15,47 @@ import { Button, Heading, Icon, IconButton, palette, styles } from './ui';
 import { PronunciationSpeed, WordAudio } from './WordAudio';
 
 const tutor = createTutor(CORPUS, { includeDrafts: true });
-const prompts = ['promptMorning', 'promptExcuse', 'promptMarket'];
+const prompts = ['promptMorning', 'promptIntroduce', 'promptWell', 'promptExcuse', 'promptMarket'];
+const lessonCards = new Map(NAGA_MEETING.cards.map(card => [card.id, card]));
+const exampleRequests = new Set(NAGA_MEETING.tutor.exampleRequests.map(text => replyWords(text).join(' ')));
+
+function LessonTutorAnswer({ card, showExample, onExample }) {
+  const t = useText();
+  const turn = NAGA_MEETING.turns.find(item => item.cardId === card.id);
+  const [practice, setPractice] = useState(false);
+  const [reply, setReply] = useState('');
+  const [feedback, setFeedback] = useState(null);
+  const check = () => { if (reply.trim()) setFeedback(matchReply(turn, reply)); };
+
+  return <>
+    <View style={styles.row}>
+      <Text style={[screen.phrase, styles.rowText]}>{card.expression}</Text>
+      <WordAudio text={card.expression} />
+    </View>
+    <Text style={styles.strong}>{t(card.meaningKey)}</Text>
+    <Text style={styles.body}>{t(card.usageKey)}</Text>
+    <Text style={styles.caption}>{t('tutorLessonSource', { lesson: t(NAGA_MEETING.titleKey) })}</Text>
+    <View style={screen.chips}>
+      <Button kind="secondary" onPress={onExample}>{t(showExample ? 'tutorHideExample' : 'tutorShowExample')}</Button>
+      <Button onPress={() => setPractice(value => !value)}>{t(practice ? 'tutorClosePractice' : 'tutorTryIt')}</Button>
+    </View>
+    {showExample && <View style={[styles.card, styles.row]}>
+      <Text style={[styles.strong, styles.rowText]}>{card.example}</Text>
+      <WordAudio text={card.example} />
+    </View>}
+    {practice && <View style={styles.card}>
+      <Text style={styles.strong}>{t(turn.goalKey)}</Text>
+      <TextInput accessibilityLabel={t('guidedReply')} placeholder={t('guidedReply')} placeholderTextColor={palette.muted}
+        value={reply} maxLength={160} returnKeyType="send" onSubmitEditing={check} style={[screen.input, screen.replyInput]}
+        onChangeText={value => { setReply(value); setFeedback(null); }} />
+      <Button disabled={!reply.trim()} onPress={check}>{t('guidedSendReply')}</Button>
+      <Button kind="secondary" onPress={() => setFeedback('hint')}>{t('guidedHint')}</Button>
+      {feedback && <Text style={styles.body} accessibilityLiveRegion="polite">
+        {t(feedback === 'next' || feedback === 'clarify' ? `guidedOutcome.${feedback}` : turn.hintKey)}
+      </Text>}
+    </View>}
+  </>;
+}
 
 function Tutor({ track }) {
   const t = useText();
@@ -22,6 +64,7 @@ function Tutor({ track }) {
   const [answer, setAnswer] = useState(null);
   const [pending, setPending] = useState(false);
   const [example, setExample] = useState(null);
+  const [showLessonExample, setShowLessonExample] = useState(false);
   const [tools, setTools] = useState(null);
   const requestVersion = useRef(0);
   const disclosures = [['examples', t('tutorExamples')]];
@@ -41,15 +84,43 @@ function Tutor({ track }) {
     if (!value.trim()) return;
     const version = ++requestVersion.current;
     setQuery(value);
+    const contextCardId = answer?.kind === 'guided_answer' ? answer.cardId : null;
+    if (exampleRequests.has(replyWords(value).join(' '))) {
+      setPending(false);
+      if (contextCardId) setShowLessonExample(true);
+      else setAnswer({ kind: 'guided_context_needed' });
+      return;
+    }
+    setShowLessonExample(false);
+    const fallback = tutor.ask(value, track.id, scenario);
+    if (fallback.kind === 'clarify' && fallback.choices.length === 2
+      && fallback.choices.every(choice => ['attention', 'apology'].includes(choice.id))) {
+      setPending(false);
+      setAnswer(fallback);
+      return;
+    }
     if (API_URL) {
       setPending(true);
       setAnswer(null);
       try {
         const result = await requestCorpus('/v1/corpus/tutor', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ track: track.id, message: value.trim() }),
+          body: JSON.stringify({ track: track.id, message: value.trim(), lesson_help: true, context_card_id: contextCardId }),
         });
         if (version !== requestVersion.current) return;
+        if (['guided_answer', 'guided_example'].includes(result.kind) && lessonCards.has(result.cardId)) {
+          setAnswer({ kind: 'guided_answer', cardId: result.cardId });
+          setShowLessonExample(result.kind === 'guided_example');
+          return;
+        }
+        if (result.kind === 'guided_clarify' && Array.isArray(result.cardIds)) {
+          setAnswer({ kind: result.kind, cardIds: result.cardIds.filter(id => lessonCards.has(id)) });
+          return;
+        }
+        if (result.kind === 'guided_context_needed') {
+          setAnswer(result);
+          return;
+        }
         if (result.kind === 'answer' && result.entry) {
           setAnswer({ kind: 'reviewed', entry: result.entry });
           return;
@@ -65,7 +136,11 @@ function Tutor({ track }) {
       } catch { /* The existing labeled starter tutor works offline. */ }
       finally { if (version === requestVersion.current) setPending(false); }
     }
-    if (version === requestVersion.current) setAnswer(tutor.ask(value, track.id, scenario));
+    if (version === requestVersion.current) {
+      const card = track.id === NAGA_MEETING.trackId && fallback.kind === 'answer'
+        && NAGA_MEETING.cards.find(item => item.expression === fallback.entry.expression);
+      setAnswer(card ? { kind: 'guided_answer', cardId: card.id } : fallback);
+    }
   }
 
   return (
@@ -103,6 +178,15 @@ function Tutor({ track }) {
       </View>}
       {pending && <Text accessibilityLiveRegion="polite" style={styles.caption}>{t('dictionaryLoading')}</Text>}
       {answer && <View style={screen.result} accessibilityLiveRegion="polite">
+        {answer.kind === 'guided_answer' && <LessonTutorAnswer key={answer.cardId} card={lessonCards.get(answer.cardId)}
+          showExample={showLessonExample} onExample={() => setShowLessonExample(value => !value)} />}
+        {answer.kind === 'guided_context_needed' && <Text style={styles.body}>{t('tutorChoosePhraseFirst')}</Text>}
+        {answer.kind === 'guided_clarify' && <>
+          <Text style={styles.strong}>{t('clarify')}</Text>
+          {answer.cardIds.map(id => <Button key={id} kind="secondary" onPress={() => setAnswer({ kind: 'guided_answer', cardId: id })}>
+            {t(lessonCards.get(id).meaningKey)}
+          </Button>)}
+        </>}
         {answer.kind === 'reviewed' && <>
           <Text style={styles.eyebrow}>{t(answer.entry.validationStatus === 'pending' ? 'importedPrototype' : 'reviewedCorpus')}</Text>
           <View style={styles.row}>
@@ -302,6 +386,7 @@ const screen = StyleSheet.create({
   chip: { minHeight: 44, borderWidth: 1, borderColor: palette.line, borderRadius: 12, paddingHorizontal: 11, justifyContent: 'center' },
   disclosure: { minHeight: 44, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 4 },
   input: { flex: 1, paddingHorizontal: 12, paddingVertical: 9, borderWidth: 1, borderColor: palette.line, borderRadius: 12, minHeight: 46, fontSize: 16, color: palette.ink },
+  replyInput: { flex: 0 },
   result: { backgroundColor: palette.mint, padding: 13, borderRadius: 13, gap: 8 },
   phrase: { color: palette.forest, fontWeight: '800', fontSize: 24, lineHeight: 29 },
 });

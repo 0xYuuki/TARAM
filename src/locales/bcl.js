@@ -1,4 +1,12 @@
 export default {
+  tutorLessonSource: 'Hale sa {lesson}',
+  tutorShowExample: 'Hilingon an halimbawa',
+  tutorHideExample: 'Tagoon an halimbawa',
+  tutorTryIt: 'Purbaran',
+  tutorClosePractice: 'Isara an pagsasanay',
+  tutorChoosePhraseFirst: 'Maghapot nguna manungod sa sarong ekspresyon sa leksyon bago maghagad nin halimbawa.',
+  promptIntroduce: 'Magpakilala',
+  promptWell: 'Marhay man, mabalos',
   reviewMissed: 'Repasohon an mga nasala ko',
   backToLessonResult: 'Magbalik sa resulta kan leksyon',
   lessonReviewPrompt: '{count} an natatada · Pano mo sasabihon an “{meaning}”?',

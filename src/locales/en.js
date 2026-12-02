@@ -1,4 +1,12 @@
 export default {
+  tutorLessonSource: 'From {lesson}',
+  tutorShowExample: 'Show example',
+  tutorHideExample: 'Hide example',
+  tutorTryIt: 'Try it',
+  tutorClosePractice: 'Close practice',
+  tutorChoosePhraseFirst: 'Ask about a lesson phrase first, then ask for an example.',
+  promptIntroduce: 'Introduce myself',
+  promptWell: 'I’m well, thanks',
   reviewMissed: 'Review what I missed',
   backToLessonResult: 'Back to lesson result',
   lessonReviewPrompt: '{count} left · How do you say “{meaning}”?',

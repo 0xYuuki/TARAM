@@ -63,4 +63,8 @@ The shared Central Bikol vocabulary in `src/vocabulary.js` uses the everyday spe
 
 `src/tutor.js` implements the offline sample tutor. It matches phrases and aliases, ranks meanings, and asks for clarification when candidates are close. `server/rag.py` retrieves approved entries from the database, ranks supporting passages, and returns cited answers. The fallback tutor labels its results as samples.
 
+**Ask TARAM** also teaches three phrases from **Meeting someone in Naga**. Its lesson lookup ranks the original phrase, known aliases, and phrases inside supported translation requests. Ask for an example after choosing a lesson phrase, or tap **Show example**. **Try it** uses the guided lesson's reply matcher and shows feedback on the typed reply. The app keeps the current lesson context in memory. Unsupported questions fall through to the existing corpus and sample lookup.
+
+The tutor API accepts `lesson_help: true` to enable this lesson lookup and `context_card_id` to ask for a follow-up on a previously returned card. `server/test_corpus.py` covers direct questions, English, Tagalog and Bikol query forms, unsupported questions, and missing context. For capstone evaluation, compare against commit `7dfbf48` using a separate question set labeled by fluent speakers. Measure answer and clarification accuracy, whether the displayed source supports the answer, and response time.
+
 Pilot accounts, a staff review portal, and pronunciation scoring are future milestones. Language experts currently review candidates through a local administration CLI.

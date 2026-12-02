@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from .corpus_store import list_lessons, list_reviewed_vocabulary_page, list_vocabulary_preview, vocabulary_preview_enabled
 from .db import connect
+from .guided_tutor import retrieve_lesson_reply
 from .prototype import list_prototype_lessons, prototype_tutor_example
 from .rag import generate, retrieve
 
@@ -18,6 +19,8 @@ class TutorRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
     track: Track
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=240)]
+    lesson_help: bool = False
+    context_card_id: Annotated[str, StringConstraints(max_length=80)] | None = None
 
 
 @router.get('/vocabulary')
@@ -60,5 +63,9 @@ def tutor_example():
 def tutor(request: TutorRequest):
     research = os.getenv('TARAM_NONCOMMERCIAL_RESEARCH') == '1'
     with connect() as (db, mark):
+        if request.lesson_help:
+            lesson_answer = retrieve_lesson_reply(db, mark, request.track, request.message, request.context_card_id)
+            if lesson_answer:
+                return lesson_answer
         result = retrieve(db, mark, request.message, request.track, research, vocabulary_preview_enabled(db, mark))
     return generate(request.message, result)

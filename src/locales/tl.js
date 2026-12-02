@@ -1,4 +1,12 @@
 export default {
+  tutorLessonSource: 'Mula sa {lesson}',
+  tutorShowExample: 'Tingnan ang halimbawa',
+  tutorHideExample: 'Itago ang halimbawa',
+  tutorTryIt: 'Subukan',
+  tutorClosePractice: 'Isara ang pagsasanay',
+  tutorChoosePhraseFirst: 'Magtanong muna tungkol sa isang pahayag sa aralin bago humingi ng halimbawa.',
+  promptIntroduce: 'Magpakilala',
+  promptWell: 'Mabuti naman, salamat',
   reviewMissed: 'Balikan ang mga namali ko',
   backToLessonResult: 'Bumalik sa resulta ng aralin',
   lessonReviewPrompt: '{count} ang natitira · Paano mo sasabihin ang “{meaning}”?',

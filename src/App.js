@@ -1,17 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Keyboard, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Image, Keyboard, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { CORPUS, COURSE_TRACK, courseLessonId, getLesson, resolveLessonId, UNITS } from './corpus';
 import { Dictionary } from './Dictionary';
 import { GuidedLesson } from './GuidedLesson';
-import { createGuidedSession, guidedReviewResults, NAGA_MEETING } from './guidedProgress';
+import { createGuidedSession, GUIDED_REVIEW_CARDS, guidedReviewResults, NAGA_MEETING } from './guidedProgress';
 import { LanguageContext, useText } from './languageContext';
 import { LearnHome, Lesson } from './Learn';
 import { createTranslator, getLanguage, LANGUAGES } from './localization';
-import { Practice } from './Practice';
+import { Practice, ReviewSession } from './Practice';
 import { useReviewedLessons } from './reviewedCorpus';
-import { acknowledge, addAttempt, courseReview, pendingAttempts, recordReview, restoreProgress } from './progress';
+import { acknowledge, addAttempt, compareReviewPriority, pendingAttempts, planCourseReviews, recordGuidedRetry, recordReview, restoreProgress } from './progress';
 import { readProgress, writeProgress } from './storage';
 import { syncConfigured, uploadAttempts } from './sync';
 import { Button, Heading, Icon, palette, styles } from './ui';
@@ -69,7 +69,7 @@ function LanguagePicker({ visible, current, onSelect, onClose }) {
   );
 }
 
-function Progress({ progress, onSync, syncing, onRemove }) {
+function Progress({ progress, onSync, syncing, onRemove, onReviewMissed }) {
   const t = useText();
   const pending = pendingAttempts(progress).length;
   const completed = new Set(progress.attempts.map(attempt => courseLessonId(attempt.lessonId))).size;
@@ -101,6 +101,7 @@ function Progress({ progress, onSync, syncing, onRemove }) {
                 <Text style={styles.body}>{title}</Text>
                 <Text style={styles.caption}>{new Date(attempt.completedAt).toLocaleDateString()}</Text>
                 {guided && <GuidedResults details={guided} />}
+                {!!guided?.retryCardIds?.length && <Button kind="secondary" onPress={() => onReviewMissed(attempt)}>{t('reviewMissed')}</Button>}
               </View>
               <Text style={styles.strong}>{attempt.correct}/{attempt.total}</Text>
             </View>
@@ -135,6 +136,7 @@ function Shell() {
   const [saveError, setSaveError] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
+  const [reviewClock, setReviewClock] = useState(0);
   const stateRef = useRef(null);
   const writes = useRef(Promise.resolve());
   const working = useRef(false);
@@ -212,6 +214,22 @@ function Shell() {
   const reviewed = useReviewedLessons(track);
   const lessons = useMemo(() => [...UNITS.map(unit => getLesson(track.id, unit.id)), ...reviewed], [track.id, reviewed]);
   const lesson = lessons.find(item => item.unitId === unitId) ?? lessons[0];
+  const uniqueCards = useMemo(() => new Map([...lessons.flatMap(item => item.cards), ...GUIDED_REVIEW_CARDS].map(card => [card.id, card])), [lessons]);
+  const { due, nextDueAt } = planCourseReviews(uniqueCards.values(), progress?.reviews ?? {}, Date.now());
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') setReviewClock(value => value + 1);
+    });
+    return () => subscription?.remove();
+  }, []);
+
+  useEffect(() => {
+    if (nextDueAt === null) return;
+    const delay = Math.min(2_147_483_647, Math.max(1, nextDueAt - Date.now()));
+    const timer = setTimeout(() => setReviewClock(value => value + 1), delay);
+    return () => clearTimeout(timer);
+  }, [nextDueAt, reviewClock]);
 
   function changeTab(next, nextView = 'home') {
     setNotice('');
@@ -232,14 +250,16 @@ function Shell() {
 
   function completeGuided(active, turns) {
     if (stateRef.current.guidedSession?.id !== active.id) return;
-    const details = { quizCorrect: active.quiz.filter(item => item.correct).length, quizTotal: active.quiz.length, turns };
+    const reviews = guidedReviewResults(active.quiz, turns);
+    const retryCardIds = reviews.filter(item => !item.correct).sort(compareReviewPriority).map(item => item.id);
+    const details = { quizCorrect: active.quiz.filter(item => item.correct).length, quizTotal: active.quiz.length, turns, retryCardIds };
     const attempt = {
       id: active.id, trackId: NAGA_MEETING.trackId, lessonId: NAGA_MEETING.id, corpusVersion: NAGA_MEETING.version,
       correct: details.quizCorrect + turns.filter(turn => turn.completed).length,
       total: details.quizTotal + turns.length, completedAt: new Date().toISOString(),
     };
     void update(value => addAttempt({ ...value, guidedSession: null, guidedResults: { ...value.guidedResults, [attempt.id]: details } },
-      attempt, guidedReviewResults(active.quiz, turns))).then(saved => { if (saved) void syncNow(false); });
+      attempt, reviews)).then(saved => { if (saved) void syncNow(false); });
     setResult(attempt);
     setView('result');
   }
@@ -283,10 +303,6 @@ function Shell() {
   }
 
   const completed = new Set(progress.attempts.map(attempt => courseLessonId(attempt.lessonId)));
-  const now = Date.now();
-  const uniqueCards = new Map(lessons.flatMap(item => item.cards.map(card => [card.id, card])));
-  for (const card of NAGA_MEETING.cards) uniqueCards.set(card.id, card);
-  const due = [...uniqueCards.values()].filter(card => courseReview(progress.reviews, card.id)?.dueAt <= now);
   const guidedCompleted = completed.has(NAGA_MEETING.id);
   const nextLesson = guidedCompleted && !progress.guidedSession && lessons.find(item => !completed.has(item.id));
   const nextAction = nextLesson
@@ -294,6 +310,8 @@ function Shell() {
     : { lesson: NAGA_MEETING, label: progress.guidedSession ? 'guidedContinue' : guidedCompleted ? 'practiceAgain' : 'guidedStart',
       onPress: startGuided };
   const guidedResult = result && progress.guidedResults[result.id];
+  const retryCards = guidedResult?.retryCardIds?.map(id => uniqueCards.get(id)).filter(Boolean) ?? [];
+  const reviewWord = (id, correct) => { void update(value => recordReview(value, id, correct)); };
 
   const content = (
     <SafeAreaView style={screen.safe} edges={['top', 'bottom', 'left', 'right']}>
@@ -329,12 +347,16 @@ function Shell() {
             <Heading title={t('lessonComplete')} detail={t('lessonScore', { correct: result.correct, total: result.total })} />
             {guidedResult && <GuidedResults details={guidedResult} />}
             <Text style={styles.body}>{t('reviewsScheduled')}</Text>
-            <Button onPress={() => setView('home')}>{t('backToLearn')}</Button>
+            {retryCards.length > 0 && <Button icon="repeat" onPress={() => setView('lesson-review')}>{t('reviewMissed')}</Button>}
+            <Button kind={retryCards.length > 0 ? 'secondary' : 'primary'} onPress={() => setView('home')}>{t('backToLearn')}</Button>
           </View>}
-          {tab === 'practice' && <Practice track={track} card={lesson.cards[0]} due={due}
-            onBackToLearn={view === 'review' ? () => changeTab('learn') : undefined}
-            onReview={(id, correct) => { void update(value => recordReview(value, id, correct)); }} />}
+          {tab === 'learn' && view === 'lesson-review' && <ReviewSession cards={retryCards} lessonReview onBack={() => setView('result')}
+            onReview={(id, correct) => { void update(value => recordGuidedRetry(value, result.id, id, correct)); }} />}
+          {tab === 'practice' && (view === 'review'
+            ? <ReviewSession cards={due} onReview={reviewWord} onBack={() => changeTab('learn')} />
+            : <Practice track={track} card={lesson.cards[0]} due={due} onReview={reviewWord} />)}
           {tab === 'progress' && <Progress progress={progress} syncing={syncing} onSync={() => { void syncNow(); }}
+            onReviewMissed={attempt => { setResult(attempt); changeTab('learn', 'lesson-review'); }}
             onRemove={id => { void update(value => ({ ...value, offline: value.offline.filter(item => courseLessonId(item) !== id) })); }} />}
         </ScrollView>
         <View style={screen.navigation}>

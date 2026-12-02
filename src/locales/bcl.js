@@ -1,4 +1,8 @@
 export default {
+  reviewMissed: 'Repasohon an mga nasala ko',
+  backToLessonResult: 'Magbalik sa resulta kan leksyon',
+  lessonReviewPrompt: '{count} an natatada · Pano mo sasabihon an “{meaning}”?',
+  lessonReviewComplete: 'Tapos na an pagrepaso. Nakatalaan na an sunod mong repasohon.',
   approximateWordAudio: 'Boses nin AI · giya sana',
   recordedWordAudio: 'Rekord kan parataram',
   tutorExamples: "Mga halimbawa",

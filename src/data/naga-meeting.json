@@ -14,7 +14,7 @@
     "questionKey": "guidedListenQuestion",
     "choices": ["guidedListenMorning", "guidedListenWell", "guidedListenName"],
     "answer": "guidedListenWell",
-    "reviewCardId": "naga-meeting-response"
+    "reviewCardId": "naga-meeting-listening"
   },
   "turns": [
     { "id": "greet", "cardId": "naga-meeting-greeting", "goalKey": "guidedGreetGoal", "hintKey": "guidedGreetHint", "prompt": "Marhay na aga!", "patterns": ["marhay na aga", "marhay na aga po", "marhay na aga tabi"], "required": ["marhay", "aga"], "conflicts": ["banggi", "hapon", "udto"] },

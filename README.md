@@ -15,6 +15,8 @@ Use the globe in the header to change the app language to English, Tagalog, or B
 
 ## Guided Naga lesson
 
+After finishing, **Review what I missed** opens a short round of missed or assisted phrases, with repeated misses first. Unfinished review rounds can be opened from the lesson's entry in Progress. Each review answer updates the regular word-review schedule.
+
 Choose **Start guided lesson** on the Learn screen to open **Meeting someone in Naga**. The unit includes three phrase cards, a listening question, a three-question vocabulary quiz, and a three-turn roleplay with playable prompts. Learn shows **Continue lesson** if you leave the guided lesson partway through and recommends the next unfinished lesson after you complete it. When words are due, the **Review** shortcut shows the count and opens the flashcards directly. Lesson text, questions, and typed roleplay are bundled for offline use. The listening question offers a text version. The optional microphone sends audio only when you choose **Transcribe recording**. The editable transcript must be submitted before the roleplay moves forward.
 
 `src/data/naga-meeting.json` defines the unit, prompts, accepted forms, and feedback. FastAPI seeds it into the corpus database and serves `GET /v1/corpus/guided/naga-meeting-someone`. When the local PLD research audio is enabled, FastAPI matches the listening prompt to the downloaded Naga recording. The [dataset integration guide](docs/dataset-integration.md) describes how to set up the audio and Whisper. The app keeps quiz scores, conversation goal outcomes, and review scheduling on the device. Configured progress sync sends the existing aggregate score and lesson ID. The learner’s actual roleplay replies are temporary.
@@ -28,6 +30,10 @@ node scripts/evaluate-roleplay.js
 The matcher compares the reply with the current turn’s patterns. It checks negation and conflicting words, accepts listed variants, and uses word overlap and a single edit or transposition to flag close matches for clarification. The baseline checks only the first normalized pattern for that turn. Both use the same name slot rule for introductions.
 
 On 51 project-authored text cases, the matcher chose the expected action in 46 cases (90.2%) and the baseline in 29 (56.9%). Each advanced incorrectly once. The matcher also asked for clarification or a retry for four acceptable replies, including a valid form it did not recognize and an introduction containing a one-letter initial. The name-slot test still accepted one name-shaped off-topic reply. The benchmark checks decisions on the three prototype turns and uses no Whisper output or learner data. Independent learner replies and language-expert labels would be needed to estimate general performance.
+
+### Evaluate targeted review
+
+Use commit `8223187` for the previous review flow and the current build for targeted review. Give both groups the same lesson and review time. One week later, ask learners to recall the same Bikol phrases from their meanings, before showing answers or playing recordings. Compare the percentage recalled correctly and use the same scoring rules for both groups.
 
 ```sh
 npm test

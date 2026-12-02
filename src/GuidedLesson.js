@@ -122,7 +122,9 @@ function RoleplayTurn({ state, onChange, onFinishTurn }) {
   function submit() {
     if (!reply.trim() || busy || waiting) return;
     const outcome = matchReply(turn, reply);
-    onChange({ ...state, feedback: outcome, assisted: state.assisted || outcome !== 'next' });
+    const missed = outcome !== 'next';
+    onChange({ ...state, feedback: outcome, assisted: state.assisted || missed,
+      mistakes: (state.mistakes ?? 0) + Number(missed) });
   }
 
   async function transcribe() {
@@ -185,7 +187,7 @@ export function GuidedLesson({ state, onClose, onChange, onComplete }) {
   function advanceTurn(completed) {
     const turns = finishTurn(state, completed);
     if (turns.length === lesson.turns.length) onComplete(state, turns);
-    else onChange({ ...state, turns, step: state.step + 1, feedback: null, assisted: false });
+    else onChange({ ...state, turns, step: state.step + 1, feedback: null, assisted: false, mistakes: 0 });
   }
 
   return (

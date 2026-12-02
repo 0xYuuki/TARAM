@@ -203,13 +203,14 @@ function Pronunciation({ card }) {
   );
 }
 
-function Review({ cards, onReview, showTitle = true }) {
+function Review({ cards, onReview, showTitle = true, lessonReview = false }) {
   const t = useText();
-  const [revealed, setRevealed] = useState(false);
-  const card = cards[0];
+  const [revealedId, setRevealedId] = useState(null);
+  const card = cards.find(item => item.id === revealedId) ?? cards[0];
+  const revealed = card && card.id === revealedId;
 
   function grade(correct) {
-    setRevealed(false);
+    setRevealedId(null);
     onReview(card.id, correct);
   }
 
@@ -217,7 +218,7 @@ function Review({ cards, onReview, showTitle = true }) {
     <View style={styles.card}>
       {showTitle && <View style={styles.row}><Icon name="repeat" color={palette.green} /><Text style={styles.strong}>{t('wordReview')}</Text></View>}
       {card ? <>
-        <Text style={styles.body}>{t('reviewsDue', { count: cards.length, meaning: cardMeaning(t, card) })}</Text>
+        <Text style={styles.body}>{t(lessonReview ? 'lessonReviewPrompt' : 'reviewsDue', { count: cards.length, meaning: cardMeaning(t, card) })}</Text>
         {card.validationStatus === 'pending' && <Text style={styles.caption}>{t('importedPrototype')}</Text>}
         {revealed ? <>
           <View style={styles.row}>
@@ -228,8 +229,8 @@ function Review({ cards, onReview, showTitle = true }) {
             <Button kind="secondary" onPress={() => grade(false)}>{t('reviewAgain')}</Button>
             <Button onPress={() => grade(true)}>{t('remembered')}</Button>
           </View>
-        </> : <Button kind="secondary" onPress={() => setRevealed(true)}>{t('showAnswer')}</Button>}
-      </> : <Text style={styles.body}>{t('reviewsEmpty')}</Text>}
+        </> : <Button kind="secondary" onPress={() => setRevealedId(card.id)}>{t('showAnswer')}</Button>}
+      </> : <Text accessibilityLiveRegion="polite" style={styles.body}>{t(lessonReview ? 'lessonReviewComplete' : 'reviewsEmpty')}</Text>}
     </View>
   );
 }
@@ -267,23 +268,31 @@ function Listening() {
   );
 }
 
-export function Practice({ track, card, due, onBackToLearn, onReview }) {
+export function ReviewSession({ cards, onReview, onBack, lessonReview = false }) {
   const t = useText();
-  const reviewing = Boolean(onBackToLearn);
+  return <>
+    <View style={styles.row}>
+      {(!lessonReview || cards.length > 0) && <IconButton icon="arrow-left" label={t(lessonReview ? 'backToLessonResult' : 'backToLearn')} onPress={onBack} />}
+      <View style={styles.rowText}><Heading title={t(lessonReview ? 'reviewMissed' : 'wordReview')} /></View>
+      <PronunciationSpeed />
+    </View>
+    <Review cards={cards} onReview={onReview} showTitle={false} lessonReview={lessonReview} />
+    {lessonReview && cards.length === 0 && <Button onPress={onBack}>{t('backToLessonResult')}</Button>}
+  </>;
+}
 
+export function Practice({ track, card, due, onReview }) {
+  const t = useText();
   return (
     <>
       <View style={styles.row}>
-        {reviewing && <IconButton icon="arrow-left" label={t('backToLearn')} onPress={onBackToLearn} />}
-        <View style={styles.rowText}><Heading title={t(reviewing ? 'wordReview' : 'practice')} /></View>
+        <View style={styles.rowText}><Heading title={t('practice')} /></View>
         <PronunciationSpeed />
       </View>
-      {!reviewing && <Tutor key={track.id} track={track} />}
-      <Review cards={due} onReview={onReview} showTitle={!reviewing} />
-      {!reviewing && <>
-        <Listening />
-        <Pronunciation key={card.id} card={card} />
-      </>}
+      <Tutor key={track.id} track={track} />
+      <Review cards={due} onReview={onReview} />
+      <Listening />
+      <Pronunciation key={card.id} card={card} />
     </>
   );
 }

@@ -1,4 +1,8 @@
 export default {
+  reviewMissed: 'Balikan ang mga namali ko',
+  backToLessonResult: 'Bumalik sa resulta ng aralin',
+  lessonReviewPrompt: '{count} ang natitira · Paano mo sasabihin ang “{meaning}”?',
+  lessonReviewComplete: 'Tapos na ang pagbabalik-aral. Nakatakda na ang susunod mong repasuhin.',
   approximateWordAudio: 'Boses ng AI · gabay lamang',
   recordedWordAudio: 'Rekording ng tagapagsalita',
   tutorExamples: "Mga halimbawa",

@@ -1,4 +1,8 @@
 export default {
+  reviewMissed: 'Review what I missed',
+  backToLessonResult: 'Back to lesson result',
+  lessonReviewPrompt: '{count} left · How do you say “{meaning}”?',
+  lessonReviewComplete: 'Review complete. Your next reviews are scheduled.',
   approximateWordAudio: 'AI voice · approximate',
   recordedWordAudio: 'Speaker recording',
   tutorExamples: "Examples",

@@ -1,9 +1,12 @@
 import scenario from './data/naga-meeting.json' with { type: 'json' };
 
 export const NAGA_MEETING = scenario;
+export const GUIDED_REVIEW_CARDS = [...scenario.cards, {
+  id: scenario.listening.reviewCardId, expression: scenario.listening.prompt, meaningKey: scenario.listening.answer,
+}];
 
 export function createGuidedSession(id) {
-  return { id, version: scenario.version, phase: 'study', step: 0, quiz: [], turns: [], choice: null, feedback: null, assisted: false };
+  return { id, version: scenario.version, phase: 'study', step: 0, quiz: [], turns: [], choice: null, feedback: null, assisted: false, mistakes: 0 };
 }
 
 export function restoreGuidedSession(session) {
@@ -31,12 +34,21 @@ export function finishQuizQuestion(session) {
 
 export function finishTurn(session, completed) {
   const turn = scenario.turns[session.step];
-  return [...session.turns, { id: turn.id, cardId: turn.cardId, completed, needsReview: !completed || session.assisted }];
+  return [...session.turns, { id: turn.id, cardId: turn.cardId, completed, needsReview: !completed || session.assisted,
+    mistakes: session.mistakes ?? 0 }];
 }
 
 export function guidedReviewResults(quiz, turns) {
   const byCard = new Map();
-  const results = [...quiz, ...turns.map(turn => ({ id: turn.cardId, correct: !turn.needsReview }))];
-  for (const { id, correct } of results) byCard.set(id, (byCard.get(id) ?? true) && correct);
-  return [...byCard].map(([id, correct]) => ({ id, correct }));
+  const results = [
+    // Older checkpoints used the reply card ID for the listening question.
+    ...quiz.map(({ id, correct }, index) => ({ id: index === 0 && id === 'naga-meeting-response'
+      ? scenario.listening.reviewCardId : id, misses: correct ? 0 : 1, assisted: false })),
+    ...turns.map(turn => ({ id: turn.cardId, misses: Math.max(turn.completed ? 0 : 1, turn.mistakes ?? 0), assisted: turn.needsReview })),
+  ];
+  for (const { id, misses, assisted } of results) {
+    const previous = byCard.get(id);
+    byCard.set(id, { id, misses: (previous?.misses ?? 0) + misses, assisted: Boolean(previous?.assisted || assisted) });
+  }
+  return [...byCard.values()].map(item => ({ ...item, correct: item.misses === 0 && !item.assisted }));
 }

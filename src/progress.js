@@ -32,11 +32,40 @@ export function restoreProgress(stored) {
   return { ...state, offline: [...new Set(offline)] };
 }
 
-export function recordReview(state, cardId, correct, now = Date.now()) {
-  const previous = courseReview(state.reviews, cardId)?.streak ?? 0;
-  const streak = correct ? previous + 1 : 0;
+export function recordReview(state, cardId, correct, now = Date.now(), outcome = {}) {
+  const previous = courseReview(state.reviews, cardId);
+  const streak = correct ? (previous?.streak ?? 0) + 1 : 0;
   const interval = correct ? DAY * REVIEW_INTERVALS[Math.min(streak - 1, REVIEW_INTERVALS.length - 1)] : 10 * 60 * 1000;
-  return { ...state, reviews: { ...state.reviews, [cardId]: { streak, dueAt: now + interval } } };
+  const misses = correct ? 0 : (previous?.misses ?? Number(previous?.streak === 0)) + (outcome.misses ?? 1);
+  const assisted = !correct && Boolean(outcome.assisted);
+  return { ...state, reviews: { ...state.reviews, [cardId]: { streak, dueAt: now + interval, misses, assisted } } };
+}
+
+export function compareReviewPriority(first, second) {
+  const misses = item => item.misses ?? Number(item.streak === 0);
+  return misses(second) - misses(first) || Number(Boolean(second.assisted)) - Number(Boolean(first.assisted));
+}
+
+export function planCourseReviews(cards, reviews, now) {
+  const due = [];
+  let nextDueAt = null;
+  for (const card of cards) {
+    const review = courseReview(reviews, card.id);
+    if (!Number.isFinite(review?.dueAt)) continue;
+    if (review.dueAt <= now) due.push({ card, review });
+    else if (nextDueAt === null || review.dueAt < nextDueAt) nextDueAt = review.dueAt;
+  }
+  due.sort((first, second) => compareReviewPriority(first.review, second.review) || first.review.dueAt - second.review.dueAt);
+  return { due: due.map(item => item.card), nextDueAt };
+}
+
+export function recordGuidedRetry(state, attemptId, cardId, correct, now = Date.now()) {
+  const result = state.guidedResults[attemptId];
+  if (!result?.retryCardIds?.includes(cardId)) return state;
+  const updated = recordReview(state, cardId, correct, now);
+  return { ...updated, guidedResults: { ...updated.guidedResults, [attemptId]: {
+    ...result, retryCardIds: result.retryCardIds.filter(id => id !== cardId),
+  } } };
 }
 
 export function courseReview(reviews, cardId) {
@@ -54,7 +83,7 @@ export function addAttempt(state, attempt, results) {
   if (state.attempts.some(item => item.id === attempt.id)) return state;
   const next = { ...state, attempts: [...state.attempts, attempt] };
   const time = Date.parse(attempt.completedAt);
-  return results.reduce((current, result) => recordReview(current, result.id, result.correct, time), next);
+  return results.reduce((current, result) => recordReview(current, result.id, result.correct, time, result), next);
 }
 
 export function pendingAttempts(state) {

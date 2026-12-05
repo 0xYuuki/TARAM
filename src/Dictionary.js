@@ -28,7 +28,7 @@ function AlphabetFilter({ letter, onSelect }) {
         aria-expanded={open} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}
         style={({ pressed }) => [styles.row, screen.filterButton, pressed && styles.pressed]}>
         <Text style={styles.strong}>{letter ? `${t('dictionaryAlphabet')} · ${label}` : t('dictionaryAlphabet')}</Text>
-        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} color={palette.green} />
+        <Icon name={open ? 'chevron-up' : 'chevron-down'} size={16} color={palette.accent} />
       </Pressable>
       {!!letter && <IconButton icon="x" label={t('dictionaryClearLetter')} onPress={() => { onSelect(''); setOpen(false); }} />}
     </View>
@@ -174,7 +174,7 @@ export function Dictionary({ track, onClose, onPageChange }) {
 
 const screen = StyleSheet.create({
   input: { flex: 1, minHeight: 46, borderWidth: 1, borderColor: palette.line, borderRadius: 12, paddingHorizontal: 12, fontSize: 16, color: palette.ink, backgroundColor: palette.surface },
-  source: { color: palette.green, fontSize: 13, textDecorationLine: 'underline' },
+  source: { color: palette.accent, fontSize: 13, textDecorationLine: 'underline' },
   attribution: { gap: 2 },
   filter: { gap: 6 },
   filterButton: { minHeight: 46, backgroundColor: palette.surface, borderColor: palette.line, borderWidth: 1, borderRadius: 12,
@@ -182,11 +182,11 @@ const screen = StyleSheet.create({
   letters: { flexDirection: 'row', flexWrap: 'wrap', padding: 5, gap: 3 },
   letter: { minWidth: 44, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 8 },
   section: { gap: 5 },
-  sectionTitle: { color: palette.forest, fontSize: 17, fontWeight: '800', paddingLeft: 4 },
+  sectionTitle: { color: palette.ink, fontSize: 17, fontWeight: '800', paddingLeft: 4 },
   pagination: { alignItems: 'center', gap: 6 },
   pageControls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 2 },
   pageButton: { minWidth: 36, minHeight: 44, paddingHorizontal: 3, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  currentPage: { backgroundColor: palette.green },
+  currentPage: { backgroundColor: palette.accent },
   currentNumber: { color: palette.surface },
   ellipsis: { minWidth: 12, color: palette.muted, textAlign: 'center' },
 });

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SourceLinks } from './Dictionary';
 import { useText } from './languageContext';
 import { cardMeaning } from './reviewedCorpus';
-import { Button, Heading, Icon, IconButton, palette, styles } from './ui';
+import { Button, Heading, Icon, IconButton, palette, serif, styles } from './ui';
 import { PronunciationSpeed, WordAudio } from './WordAudio';
 
 export function LearnHome({ lessons, offline, completed, nextAction, reviewCount, onReview, guidedReplay, onGuided, onDownload, onStart, onDictionary }) {
@@ -15,7 +15,7 @@ export function LearnHome({ lessons, offline, completed, nextAction, reviewCount
     <>
       <View style={screen.featured}>
         <Text accessibilityRole="header" style={screen.featuredTitle}>{mainTitle}</Text>
-        <Button kind="bright" icon="arrow-right" style={screen.featuredAction} onPress={nextAction.onPress}>{t(nextAction.label)}</Button>
+        <Button icon="arrow-right" style={screen.featuredAction} onPress={nextAction.onPress}>{t(nextAction.label)}</Button>
       </View>
       {reviewCount > 0 && <Button kind="secondary" icon="repeat" onPress={onReview}>
         {t(reviewCount === 1 ? 'reviewOneWord' : 'reviewWords', { count: reviewCount })}
@@ -30,7 +30,7 @@ export function LearnHome({ lessons, offline, completed, nextAction, reviewCount
           <View key={item.id} style={[styles.row, styles.listRow, index > 0 && styles.divider]}>
             <Pressable accessibilityRole="button" accessibilityLabel={t('openLesson', { lesson: itemTitle })}
               onPress={guided ? onGuided : () => onStart(item)} style={({ pressed }) => [styles.row, screen.lessonLink, pressed && styles.pressed]}>
-              <View style={screen.lessonIcon}><Icon name={item.icon} color={palette.green} /></View>
+              <View style={screen.lessonIcon}><Icon name={item.icon} color={palette.accent} /></View>
               <View style={styles.rowText}>
                 <Text style={styles.strong}>{itemTitle}</Text>
                 <Text style={styles.caption}>{[t('expressions', { count: item.cards.length }), item.prototype && t('importedPrototype'),
@@ -141,12 +141,12 @@ export function Lesson({ lesson, onClose, onComplete }) {
 
 const screen = StyleSheet.create({
   option: { minHeight: 44, justifyContent: 'center' },
-  featured: { backgroundColor: palette.forest, borderRadius: 22, padding: 20, gap: 16 },
-  featuredTitle: { color: palette.surface, fontSize: 29, lineHeight: 34, fontWeight: '800', letterSpacing: -0.7 },
+  featured: { backgroundColor: palette.tint, borderWidth: 1, borderColor: palette.line, borderRadius: 20, padding: 20, gap: 16 },
+  featuredTitle: { color: palette.ink, fontFamily: serif, fontSize: 31, lineHeight: 36 },
   featuredAction: { alignSelf: 'flex-start' },
-  lessonIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.mint },
+  lessonIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.tint },
   lessonLink: { flex: 1, minHeight: 48 },
-  bar: { height: 8, borderRadius: 6, backgroundColor: '#DDE5DA', overflow: 'hidden' },
-  barFill: { height: 8, borderRadius: 6, backgroundColor: palette.green },
-  expression: { color: palette.forest, fontSize: 36, lineHeight: 42, fontWeight: '800', letterSpacing: -1.1 },
+  bar: { height: 8, borderRadius: 6, backgroundColor: palette.tint, overflow: 'hidden' },
+  barFill: { height: 8, borderRadius: 6, backgroundColor: palette.accent },
+  expression: { color: palette.ink, fontFamily: serif, fontSize: 36, lineHeight: 42 },
 });

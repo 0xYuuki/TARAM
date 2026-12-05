@@ -216,9 +216,9 @@ export function GuidedLesson({ state, onClose, onChange, onComplete }) {
 }
 
 const screen = StyleSheet.create({
-  progress: { height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: palette.mint },
-  filled: { height: 8, backgroundColor: palette.green },
-  dialogue: { backgroundColor: palette.mint, alignItems: 'flex-start' },
-  phrase: { color: palette.forest, fontSize: 22, fontWeight: '800' },
+  progress: { height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: palette.tint },
+  filled: { height: 8, backgroundColor: palette.accent },
+  dialogue: { backgroundColor: palette.tint, alignItems: 'flex-start' },
+  phrase: { color: palette.ink, fontSize: 22, fontWeight: '800' },
   input: { minHeight: 49, padding: 12, fontSize: 16, color: palette.ink, borderRadius: 12, borderWidth: 1, borderColor: palette.line },
 });

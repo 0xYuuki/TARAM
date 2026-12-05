@@ -21,10 +21,10 @@ export function WordAudioProvider({ children }) {
     clearTimeout(playback.timeout);
     playback.stop?.();
     if (!keepSource) setStatus(null);
-    else setStatus(previous => previous?.id === playback.id ? { ...previous, state: 'ready' } : previous);
+    else setStatus(previous => previous?.id === playback.id ? { ...previous, state: 'ready', audible: false } : previous);
   }, []);
 
-  const toggle = useCallback((id, text, uri) => {
+  const toggle = useCallback((id, text, uri, tutorSpeech) => {
     const cancelling = current.current?.id === id;
     release();
     if (cancelling) return;
@@ -37,7 +37,7 @@ export function WordAudioProvider({ children }) {
 
     const playback = { id };
     current.current = playback;
-    setStatus({ id, state: 'loading', playback, source: uri ? { kind: 'recorded' } : null });
+    setStatus({ id, state: 'loading', playback, tutorSpeech, audible: false, source: uri ? { kind: 'recorded' } : null });
     if (!uri) {
       requestCorpus(`/v1/speech/pronunciation/source${query}`).then(source => {
         setStatus(previous => previous?.playback === playback ? { ...previous, source } : previous);
@@ -54,8 +54,13 @@ export function WordAudioProvider({ children }) {
         playing() {
           if (current.current !== playback) return;
           clearTimeout(playback.timeout);
-          setStatus(previous => previous?.playback === playback && previous.state !== 'playing'
-            ? { ...previous, state: 'playing' } : previous);
+          setStatus(previous => previous?.playback === playback && !previous.audible
+            ? { ...previous, state: 'playing', audible: true } : previous);
+        },
+        waiting() {
+          if (current.current !== playback) return;
+          setStatus(previous => previous?.playback === playback && previous.audible
+            ? { ...previous, audible: false } : previous);
         },
         ended() { if (current.current === playback) release(id, true); },
         failed,
@@ -81,6 +86,11 @@ export function usePronunciationRate() {
   return useContext(Context)?.rate ?? 1;
 }
 
+export function useTutorSpeechPlaying() {
+  const status = useContext(Context)?.status;
+  return Boolean(status?.tutorSpeech && status.audible);
+}
+
 export function PronunciationSpeed() {
   const t = useText();
   const { rate, toggleSpeed } = useContext(Context);
@@ -88,13 +98,13 @@ export function PronunciationSpeed() {
   return <Pressable accessibilityRole="switch" accessibilityLabel={t('slowPronunciation')} aria-checked={slow}
     accessibilityState={{ checked: slow }} onPress={toggleSpeed}
     style={({ pressed }) => [screen.speed, slow && styles.selected, pressed && styles.pressed]}>
-    <Icon name="clock" size={16} color={palette.green} />
+    <Icon name="clock" size={16} color={palette.accent} />
     <Text style={styles.strong}>{t('slowPronunciation')}</Text>
-    {slow && <Icon name="check" size={14} color={palette.green} />}
+    {slow && <Icon name="check" size={14} color={palette.accent} />}
   </Pressable>;
 }
 
-export function WordAudio({ text, uri, disabled = false }) {
+export function WordAudio({ text, uri, disabled = false, tutorSpeech = false }) {
   const t = useText();
   const id = useId();
   const { status, toggle, release } = useContext(Context);
@@ -109,11 +119,11 @@ export function WordAudio({ text, uri, disabled = false }) {
   return (
     <View>
       <Pressable accessibilityRole="button" accessibilityLabel={t(loading || playing ? 'stopWordAudio' : 'playWordAudio', { word: text })}
-        accessibilityState={{ busy: loading, disabled }} disabled={disabled} onPress={() => toggle(id, text, uri)}
+        accessibilityState={{ busy: loading, disabled }} disabled={disabled} onPress={() => toggle(id, text, uri, tutorSpeech)}
         style={({ pressed }) => [styles.iconButton, screen.control, (loading || playing) && styles.selected,
           disabled && styles.disabled, pressed && styles.pressed]}>
-        {loading ? <ActivityIndicator size="small" color={palette.green} />
-          : <Icon name={playing ? 'square' : 'volume-2'} color={palette.forest} size={19} />}
+        {loading ? <ActivityIndicator size="small" color={palette.accent} />
+          : <Icon name={playing ? 'square' : 'volume-2'} color={palette.ink} size={19} />}
       </Pressable>
       {(state === 'error' || state === 'offline') && <Text style={screen.message} accessibilityLiveRegion="polite">
         {t(state === 'offline' ? 'wordAudioOffline' : 'wordAudioUnavailable')}
@@ -132,9 +142,9 @@ export function WordAudio({ text, uri, disabled = false }) {
 
 const screen = StyleSheet.create({
   control: { alignSelf: 'flex-end' },
-  message: { color: palette.rust, width: 100, alignSelf: 'flex-end', textAlign: 'right', fontSize: 12, marginTop: 4 },
+  message: { color: palette.status, width: 100, alignSelf: 'flex-end', textAlign: 'right', fontSize: 12, marginTop: 4 },
   source: { color: palette.muted, maxWidth: 116, alignSelf: 'flex-end', textAlign: 'right', fontSize: 11, marginTop: 4 },
-  link: { color: palette.green, textDecorationLine: 'underline' },
+  link: { color: palette.accent, textDecorationLine: 'underline' },
   speed: { alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44,
     paddingHorizontal: 9, borderRadius: 12, borderColor: palette.line, borderWidth: 1, backgroundColor: palette.surface },
 });

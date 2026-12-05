@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Image, Keyboard, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { randomUUID } from 'expo-crypto';
+import { useFonts } from 'expo-font';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { CORPUS, COURSE_TRACK, courseLessonId, getLesson, resolveLessonId, UNITS } from './corpus';
 import { Dictionary } from './Dictionary';
@@ -14,7 +15,7 @@ import { useReviewedLessons } from './reviewedCorpus';
 import { acknowledge, addAttempt, compareReviewPriority, pendingAttempts, planCourseReviews, recordGuidedRetry, recordReview, restoreProgress } from './progress';
 import { readProgress, writeProgress } from './storage';
 import { syncConfigured, uploadAttempts } from './sync';
-import { Button, Heading, Icon, palette, styles } from './ui';
+import { Button, Heading, Icon, palette, serif, styles } from './ui';
 import { WordAudioProvider } from './WordAudio';
 
 const TABS = [
@@ -33,7 +34,7 @@ function GuidedResults({ details }) {
       const goal = NAGA_MEETING.turns.find(item => item.id === turn.id);
       if (!goal) return null;
       return <View key={turn.id} style={styles.row}>
-        <Icon name={turn.completed ? 'check-circle' : 'rotate-ccw'} color={turn.completed ? palette.green : palette.rust} size={16} />
+        <Icon name={turn.completed ? 'check-circle' : 'rotate-ccw'} color={turn.completed ? palette.accent : palette.status} size={16} />
         <Text style={[styles.body, styles.rowText]}>{t(goal.goalKey)}</Text>
         <Text style={styles.caption}>{t(!turn.completed ? 'guidedGoalSkipped' : turn.needsReview ? 'guidedGoalAssisted' : 'guidedGoalMet')}</Text>
       </View>;
@@ -57,7 +58,7 @@ function LanguagePicker({ visible, current, onSelect, onClose }) {
                   aria-checked={checked} onPress={() => onSelect(language.id)}
                   style={({ pressed }) => [screen.languageOption, checked && styles.selected, pressed && styles.pressed]}>
                   <Text style={[styles.strong, styles.rowText]}>{language.label}</Text>
-                  <Icon name={checked ? 'check-circle' : 'circle'} color={checked ? palette.green : palette.muted} size={19} />
+                  <Icon name={checked ? 'check-circle' : 'circle'} color={checked ? palette.accent : palette.muted} size={19} />
                 </Pressable>
               );
             })}
@@ -298,7 +299,7 @@ function Shell() {
       {loadError ? <>
         <Text style={styles.body}>{t('loadError')}</Text>
         <Button onPress={load}>{t('retry')}</Button>
-      </> : <ActivityIndicator color={palette.green} size="large" accessibilityLabel={t('loading')} />}
+      </> : <ActivityIndicator color={palette.accent} size="large" accessibilityLabel={t('loading')} />}
     </SafeAreaView>;
   }
 
@@ -325,7 +326,7 @@ function Shell() {
           <Pressable accessibilityRole="button" accessibilityLabel={t('currentLanguage', { language: language.label })}
             aria-expanded={languageOpen} onPress={() => { Keyboard.dismiss(); setLanguageOpen(true); }}
             style={({ pressed }) => [screen.languageButton, pressed && styles.pressed]}>
-            <Icon name="globe" size={16} color={palette.green} />
+            <Icon name="globe" size={16} color={palette.accent} />
             <Text style={screen.languageLabel}>{language.shortLabel}</Text>
           </Pressable>
         </View>
@@ -343,7 +344,7 @@ function Shell() {
           {tab === 'learn' && view === 'dictionary' && <Dictionary track={track} onClose={() => setView('home')}
             onPageChange={() => scroller.current?.scrollTo({ y: 0, animated: false })} />}
           {tab === 'learn' && view === 'result' && <View style={styles.card}>
-            <Icon name="check-circle" size={36} color={palette.green} />
+            <Icon name="check-circle" size={36} color={palette.accent} />
             <Heading title={t('lessonComplete')} detail={t('lessonScore', { correct: result.correct, total: result.total })} />
             {guidedResult && <GuidedResults details={guidedResult} />}
             <Text style={styles.body}>{t('reviewsScheduled')}</Text>
@@ -354,7 +355,9 @@ function Shell() {
             onReview={(id, correct) => { void update(value => recordGuidedRetry(value, result.id, id, correct)); }} />}
           {tab === 'practice' && (view === 'review'
             ? <ReviewSession cards={due} onReview={reviewWord} onBack={() => changeTab('learn')} />
-            : <Practice track={track} card={lesson.cards[0]} due={due} onReview={reviewWord} />)}
+            : <Practice track={track} card={lesson.cards[0]} due={due} onReview={reviewWord}
+                guideId={progress.tutorGuideId}
+                onGuideChange={id => { void update(value => ({ ...value, tutorGuideId: id })); }} />)}
           {tab === 'progress' && <Progress progress={progress} syncing={syncing} onSync={() => { void syncNow(); }}
             onReviewMissed={attempt => { setResult(attempt); changeTab('learn', 'lesson-review'); }}
             onRemove={id => { void update(value => ({ ...value, offline: value.offline.filter(item => courseLessonId(item) !== id) })); }} />}
@@ -363,7 +366,7 @@ function Shell() {
           {TABS.map(item => {
             const selected = tab === item.id;
             return <Pressable key={item.id} accessibilityRole="tab" accessibilityState={{ selected }} onPress={() => changeTab(item.id)} style={screen.tab}>
-              <View style={[screen.tabIcon, selected && screen.activeTab]}><Icon name={item.icon} size={19} color={selected ? palette.green : palette.muted} /></View>
+              <View style={[screen.tabIcon, selected && screen.activeTab]}><Icon name={item.icon} size={19} color={selected ? palette.accent : palette.muted} /></View>
               <Text style={[screen.tabLabel, selected && screen.activeLabel]}>{t(item.id)}</Text>
             </Pressable>;
           })}
@@ -382,21 +385,25 @@ function rememberLesson(progress, lesson) {
 }
 
 export default function App() {
-  return <SafeAreaProvider><StatusBar barStyle="dark-content" /><Shell /></SafeAreaProvider>;
+  const [fontsLoaded, fontError] = useFonts({ [serif]: require('../assets/DMSerifText-Regular.ttf') });
+  return <SafeAreaProvider>
+    <StatusBar barStyle="dark-content" />
+    {fontsLoaded || fontError ? <Shell /> : <View style={screen.loading}><ActivityIndicator color={palette.accent} /></View>}
+  </SafeAreaProvider>;
 }
 
 const screen = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: Platform.OS === 'web' ? '#E9ECE4' : palette.canvas },
+  safe: { flex: 1, backgroundColor: Platform.OS === 'web' ? '#EEE8DE' : palette.canvas },
   loading: { alignItems: 'center', justifyContent: 'center', gap: 12, padding: 20, flex: 1, backgroundColor: palette.canvas },
   shell: { width: '100%', maxWidth: 560, alignSelf: 'center', flex: 1, backgroundColor: palette.canvas },
-  header: { height: 68, paddingHorizontal: 19, alignItems: 'center', flexDirection: 'row', gap: 9, backgroundColor: '#FDF7F0' },
+  header: { height: 68, paddingHorizontal: 19, alignItems: 'center', flexDirection: 'row', gap: 9, backgroundColor: palette.surface, borderBottomWidth: 1, borderBottomColor: palette.line },
   brand: { flex: 1, minWidth: 0 },
   // The approved square artwork has a wide cream margin around the lettering.
   wordmarkFrame: { width: 109, height: 28, overflow: 'hidden' },
   wordmarkImage: { width: 124, height: 124, left: -8, top: -49, position: 'absolute' },
-  languageLabel: { color: palette.green, fontWeight: '700', fontSize: 13 },
+  languageLabel: { color: palette.accent, fontWeight: '700', fontSize: 13 },
   languageButton: { minHeight: 44, flexDirection: 'row', gap: 5, alignItems: 'center', paddingHorizontal: 8, borderRadius: 12, borderWidth: 1, borderColor: palette.line },
-  modalBackdrop: { flex: 1, backgroundColor: '#163E3270', alignItems: 'center', justifyContent: 'center', padding: 20 },
+  modalBackdrop: { flex: 1, backgroundColor: '#302E2870', alignItems: 'center', justifyContent: 'center', padding: 20 },
   languagePanel: { width: '100%', maxWidth: 360, gap: 14 },
   languageList: { gap: 7 },
   languageOption: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, borderRadius: 12, borderWidth: 1, borderColor: palette.line },
@@ -405,11 +412,11 @@ const screen = StyleSheet.create({
   navigation: { minHeight: 66, borderTopWidth: 1, borderTopColor: palette.line, backgroundColor: palette.surface, flexDirection: 'row', alignItems: 'center', paddingVertical: 4 },
   tab: { minHeight: 54, flex: 1, gap: 2, alignItems: 'center', justifyContent: 'center' },
   tabIcon: { height: 31, width: 54, borderRadius: 13, justifyContent: 'center', alignItems: 'center' },
-  activeTab: { backgroundColor: palette.mint },
+  activeTab: { backgroundColor: palette.tint },
   tabLabel: { fontSize: 12, color: palette.muted, fontWeight: '600' },
-  activeLabel: { color: palette.green, fontWeight: '800' },
-  notice: { borderRadius: 12, backgroundColor: palette.mint, color: palette.forest, padding: 10, fontSize: 14 },
+  activeLabel: { color: palette.accent, fontWeight: '800' },
+  notice: { borderRadius: 12, backgroundColor: palette.tint, color: palette.ink, padding: 10, fontSize: 14 },
   statGrid: { flexDirection: 'row', gap: 9 },
   stat: { flex: 1 },
-  statValue: { color: palette.green, fontSize: 31, fontWeight: '800' },
+  statValue: { color: palette.accent, fontSize: 31, fontWeight: '800' },
 });

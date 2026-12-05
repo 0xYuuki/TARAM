@@ -5,9 +5,13 @@ import { restoreGuidedSession } from './guidedProgress.js';
 const DAY = 24 * 60 * 60 * 1000;
 const REVIEW_INTERVALS = [1, 3, 7, 14, 30];
 
+export const TUTOR_GUIDE_IDS = ['guide1', 'guide2'];
+const DEFAULT_TUTOR_GUIDE = TUTOR_GUIDE_IDS[0];
+
 export function createProgress() {
   return {
     appLanguage: getLanguage().id,
+    tutorGuideId: DEFAULT_TUTOR_GUIDE,
     trackId: null,
     offline: [],
     attempts: [],
@@ -25,6 +29,7 @@ export function restoreProgress(stored) {
     ...createProgress(),
     ...stored,
     appLanguage: getLanguage(stored?.appLanguage).id,
+    tutorGuideId: TUTOR_GUIDE_IDS.includes(stored?.tutorGuideId) ? stored.tutorGuideId : DEFAULT_TUTOR_GUIDE,
     guidedSession: restoreGuidedSession(stored?.guidedSession),
   };
   // Older versions saved the first unit under its track ID.

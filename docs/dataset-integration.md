@@ -139,6 +139,16 @@ The import can be resumed by running the same command. If Commons returns a rate
 
 The [Meta MMS Central Bikol voice](https://huggingface.co/facebook/mms-tts-bcl) under CC BY-NC 4.0 supplies other expressions. TARAM marks this audio **AI voice · approximate** because stress or intonation can differ from a local speaker's. The model and recordings stay outside Git.
 
+### Local capstone voice pilot
+
+On Linux, place the backed-up MMS checkpoint in `models/mms-tts-bcl`, with `model.safetensors` and its config and tokenizer files directly inside. With the backend and speech dependencies installed, `bash scripts/start-local-backend.sh` starts the research preview on localhost using the original model. Set `TARAM_BACKEND_PYTHON` if you use a different Python environment. Recorded references still take priority.
+
+The pilot keeps the dataset, checkpoints, and listening comparisons under `local-data/tts-pilot`. It uses the [VITS fine-tuning recipe](https://github.com/ylacombe/finetune-hf-vits/tree/6f3f51f4d667f5c3eef89484d151ffd39d2c2b89) at that revision in `upstream/finetune-hf-vits`, Meta's Bikol discriminator in `upstream/D_100000.pth`, and a separate Python 3.12 CUDA training environment in `train-venv`. Use PyTorch 2.6 with CUDA 12.4 and pin `transformers==4.51.3`, `accelerate==1.6.0`, `datasets[audio]==2.21.0`, `numpy<2`, `pyarrow==20.0.0`, and `matplotlib==3.9.4` for this older trainer. Add Cython, soundfile, SciPy, and this project's backend requirements. The runner checks the discriminator's SHA-256 before converting it. Use the server's regular Transformers 5 environment for screening the backed-up Whisper model and generating listening samples.
+
+Run `python -m server.tts_pilot prepare --output local-data/tts-pilot/run-01 --asr /absolute/path/to/whisper-small-pld-bcl` in a speech-capable environment. It pairs the restored PLD clips with their read prompts, checks waveform quality and transcript agreement, and writes a training split, a validation split, and a separate evaluation list of 30 app expressions. Whisper is a filter for likely mismatches. Its output does not establish correct Bikol stress or pronunciation.
+
+Run `bash scripts/run-tts-pilot.sh 6 smoke` on the local GPU before running `bash scripts/run-tts-pilot.sh 120 candidate`. Generate the blind listening page with `python -m server.tts_pilot review --items local-data/tts-pilot/run-01/evaluation.json --baseline models/mms-tts-bcl --candidate local-data/tts-pilot/run-01/candidate --output local-data/tts-pilot/run-01/listening`. Open `listening/index.html`, and keep the answer key separate from reviewers. Have two fluent Sentral Bikol listeners score the pairs independently. Only point `TARAM_TTS_MODEL_DIR` at the candidate if both prefer it overall and it introduces no new pronunciation errors in the beginner phrases.
+
 ## Enable and evaluate Whisper
 
 ```powershell

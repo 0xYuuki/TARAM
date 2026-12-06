@@ -131,7 +131,6 @@ function Shell() {
   const [loadError, setLoadError] = useState(false);
   const [tab, setTab] = useState('learn');
   const [view, setView] = useState('home');
-  const [unitId, setUnitId] = useState(UNITS[0].id);
   const [result, setResult] = useState(null);
   const [notice, setNotice] = useState('');
   const [saveError, setSaveError] = useState(false);
@@ -214,7 +213,6 @@ function Shell() {
   const track = COURSE_TRACK;
   const reviewed = useReviewedLessons(track);
   const lessons = useMemo(() => [...UNITS.map(unit => getLesson(track.id, unit.id)), ...reviewed], [track.id, reviewed]);
-  const lesson = lessons.find(item => item.unitId === unitId) ?? lessons[0];
   const uniqueCards = useMemo(() => new Map([...lessons.flatMap(item => item.cards), ...GUIDED_REVIEW_CARDS].map(card => [card.id, card])), [lessons]);
   const { due, nextDueAt } = planCourseReviews(uniqueCards.values(), progress?.reviews ?? {}, Date.now());
 
@@ -267,7 +265,6 @@ function Shell() {
 
   function startLesson(item) {
     session.current = { id: randomUUID(), lesson: item };
-    setUnitId(item.unitId);
     setNotice('');
     setView('lesson');
   }
@@ -354,7 +351,7 @@ function Shell() {
           {tab === 'learn' && view === 'lesson-review' && <ReviewSession cards={retryCards} lessonReview onBack={() => setView('result')}
             onReview={(id, correct) => { void update(value => recordGuidedRetry(value, result.id, id, correct)); }} />}
           {tab === 'learn' && view === 'review' && <ReviewSession cards={due} onReview={reviewWord} onBack={() => setView('home')} />}
-          {tab === 'practice' && <Practice track={track} card={lesson.cards[0]} guideId={progress.tutorGuideId}
+          {tab === 'practice' && <Practice track={track} guideId={progress.tutorGuideId}
             onGuideChange={id => { void update(value => ({ ...value, tutorGuideId: id })); }} />}
           {tab === 'progress' && <Progress progress={progress} syncing={syncing} onSync={() => { void syncNow(); }}
             onReviewMissed={attempt => { setResult(attempt); changeTab('learn', 'lesson-review'); }}

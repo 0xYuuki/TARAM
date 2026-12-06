@@ -1,6 +1,6 @@
 # Taram
 
-Android-first learning prototype with one Sentral Bikol course. It includes First greetings, People and pets, and At home, with quizzes, spaced review, a dictionary, a tutor, and pronunciation recording and playback. The guided conversation is set in Naga. The course reuses the Naga IDs for lesson and audio compatibility, and saved progress on shared lessons carries over from the earlier track choices.
+Android-first learning prototype with one Sentral Bikol course. It includes First greetings, People and pets, and At home, with quizzes, spaced review, a dictionary, a voice and text tutor, and pronunciation audio. The guided conversation is set in Naga. The course reuses the Naga IDs for lesson and audio compatibility, and saved progress on shared lessons carries over from the earlier track choices.
 
 ## Run the app
 

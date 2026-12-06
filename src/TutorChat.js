@@ -10,8 +10,9 @@ import { matchReply } from './roleplayMatcher';
 import { API_URL } from './sync';
 import { TutorGuide } from './TutorGuide';
 import { lessonCards, replyToTutorMessage, resolveTutorConcept } from './tutorConversation';
+import { usePracticeRecording, useSpeechAvailable } from './usePracticeRecording';
 import { Button, Icon, IconButton, palette, serif, styles } from './ui';
-import { WordAudio } from './WordAudio';
+import { useStopWordAudio, WordAudio } from './WordAudio';
 
 const prompts = ['promptMorning', 'promptIntroduce', 'promptWell', 'promptExcuse', 'promptMarket'];
 const availableGuideIds = TUTOR_GUIDE_IDS.slice(0, 1);
@@ -119,8 +120,11 @@ function TutorAnswer({ answer, track, onAnswer, audioDisabled }) {
   );
 }
 
-export function TutorChat({ track, guideId, onGuideChange, voice, ownsRecording, onRecord, speechAvailable }) {
+export function TutorChat({ track, guideId, onGuideChange }) {
   const t = useText();
+  const voice = usePracticeRecording({ limitMs: 25000 });
+  const speechAvailable = useSpeechAvailable();
+  const stopWordAudio = useStopWordAudio();
   const activeGuideId = availableGuideIds.includes(guideId) ? guideId : availableGuideIds[0];
   const [draft, setDraft] = useState('');
   const [turns, setTurns] = useState([]);
@@ -132,7 +136,7 @@ export function TutorChat({ track, guideId, onGuideChange, voice, ownsRecording,
   const sending = useRef(false);
   const scrollOnResize = useRef(false);
   const conversation = useRef(null);
-  const recording = ownsRecording && voice.recording;
+  const recording = voice.recording;
   const voiceBusy = voice.busy || voice.recording || voice.transcribing;
   const latestReply = turns.at(-1)?.reply;
   const waiting = latestReply === null;
@@ -250,23 +254,23 @@ export function TutorChat({ track, guideId, onGuideChange, voice, ownsRecording,
             returnKeyType="send" maxLength={maxMessageLength} placeholder={t('tutorPlaceholder')}
             placeholderTextColor={palette.muted} style={screen.input} />
           <IconButton icon={recording ? 'square' : 'mic'} label={t(recording ? 'stopRecording' : 'recordTutorMessage')}
-            disabled={!speechAvailable || waiting || voice.busy || voice.transcribing || (voice.recording && !recording)}
-            selected={recording} onPress={onRecord} />
+            disabled={!speechAvailable || waiting || voice.busy || voice.transcribing}
+            selected={recording} onPress={() => void voice.toggleRecording(stopWordAudio)} />
           <IconButton icon="arrow-up" label={t('sendTutorMessage')} disabled={!draft.trim() || waiting || voiceBusy}
             onPress={() => void send()} />
         </View>
         {!speechAvailable && <Text style={styles.caption}>{t('tutorVoiceUnavailable')}</Text>}
         {recording && <Text style={styles.status} accessibilityLiveRegion="polite">{t('tutorRecording')}</Text>}
-        {ownsRecording && voice.uri && !voice.recording && <>
+        {voice.uri && !recording && <>
           <Text style={styles.caption}>{t('speechConsent')}</Text>
           <Button kind="secondary" icon="file-text" disabled={waiting || voiceBusy} onPress={() => void transcribe()}>
             {t(voice.transcribing ? 'transcribing' : 'transcribe')}
           </Button>
         </>}
         {fromSpeech && <Text style={styles.caption}>{t('guidedConfirmTranscript')}</Text>}
-        {ownsRecording && voice.transcript !== null && !voice.transcript.trim() &&
+        {voice.transcript !== null && !voice.transcript.trim() &&
           <Text style={styles.status} accessibilityLiveRegion="polite">{t('speechEmpty')}</Text>}
-        {ownsRecording && voice.message && <Text style={styles.status} accessibilityLiveRegion="polite">{t(voice.message)}</Text>}
+        {voice.message && <Text style={styles.status} accessibilityLiveRegion="polite">{t(voice.message)}</Text>}
       </View>
     </View>
   );

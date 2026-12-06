@@ -132,7 +132,7 @@ export function PronunciationSpeed() {
   </Pressable>;
 }
 
-export function WordAudio({ text, uri, disabled = false, tutorSpeech = false, reference }) {
+export function WordAudio({ text, uri, disabled = false, tutorSpeech = false, reference, playLabel }) {
   const t = useText();
   const id = useId();
   const { status, toggle, release } = useContext(Context);
@@ -140,13 +140,14 @@ export function WordAudio({ text, uri, disabled = false, tutorSpeech = false, re
   const source = status?.id === id ? status.source : null;
   const playing = state === 'playing';
   const loading = state === 'loading';
+  const label = loading || playing ? t('stopWordAudio', { word: text }) : playLabel ?? t('playWordAudio', { word: text });
   useEffect(() => () => release(id), [id, release, text, uri]);
   useEffect(() => {
     if (disabled) release(id);
   }, [disabled, id, release]);
   return (
     <View>
-      <Pressable accessibilityRole="button" accessibilityLabel={t(loading || playing ? 'stopWordAudio' : 'playWordAudio', { word: text })}
+      <Pressable accessibilityRole="button" accessibilityLabel={label}
         accessibilityState={{ busy: loading, disabled }} disabled={disabled} onPress={() => toggle(id, text, uri, tutorSpeech, reference)}
         style={({ pressed }) => [styles.iconButton, screen.control, (loading || playing) && styles.selected,
           disabled && styles.disabled, pressed && styles.pressed]}>

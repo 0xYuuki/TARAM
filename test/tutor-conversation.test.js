@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { practicePrompt, practiceResponse, replyToTutorMessage } from '../src/tutorConversation.js';
+import { practicePrompt, practiceResponse, replyToTutorMessage, voiceCoachingKey } from '../src/tutorConversation.js';
 
 test('the tutor answers a Bikol check-in and can give an example as the next chat turn', async () => {
   const greeting = await replyToTutorMessage({ trackId: 'naga', message: 'Kumusta ka?' });
@@ -54,11 +54,23 @@ test('a goodmorning request offers a practice target even without a server', asy
 test('phrase attempts continue, retry, or give way to a new question', () => {
   const target = 'Marhay na aga';
   assert.deepEqual(practiceResponse('Marháy na aga!', target, { status: 'close', referenceMatch: 86 }),
-    { kind: 'practice_done', question: 'Kumusta ka?' });
+    { kind: 'practice_done', question: null });
+  assert.equal(practiceResponse(target, target, null).question, 'Kumusta ka?');
   assert.equal(practiceResponse(target, target, { status: 'no_reference' }).kind, 'practice_done');
-  for (const status of ['inconclusive', 'different', 'words_differ']) {
-    assert.equal(practicePrompt(practiceResponse(target, target, { status })), target);
+  for (const feedback of [{ status: 'inconclusive' }, { status: 'different' }, { status: 'words_differ' },
+    { status: 'close', toneStatus: 'different' }]) {
+    const response = practiceResponse(target, target, feedback);
+    assert.equal(response.kind, 'practice_retry');
+    assert.equal(practicePrompt(response), null);
   }
-  assert.equal(practicePrompt(practiceResponse('Marhay na hapon', target, { status: 'no_reference' })), target);
+  assert.equal(practiceResponse('Marhay na hapon', target, { status: 'no_reference' }).kind, 'practice_retry');
   assert.equal(practiceResponse('How do you say thank you?', target, { status: 'words_differ' }), null);
+});
+
+test('coaching gives specific tone guidance and distinguishes transcription from sound', () => {
+  assert.equal(voiceCoachingKey({ status: 'close', toneStatus: 'close' }), 'voiceClose');
+  assert.equal(voiceCoachingKey({ status: 'close', toneStatus: 'different', pace: 'faster' }), 'voiceTipTone');
+  assert.equal(voiceCoachingKey({ status: 'close', pace: 'faster' }), 'voiceTipSlower');
+  assert.equal(voiceCoachingKey({ status: 'words_differ' }), 'voiceWordsDiffer');
+  assert.equal(voiceCoachingKey({ status: 'no_reference' }), 'voiceTextMatchOnly');
 });

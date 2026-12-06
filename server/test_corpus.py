@@ -18,7 +18,7 @@ from .db import connect
 from .main import app
 from .pronunciation_api import recording_key, reference_filename
 from .pronunciation_audio import speech_wav
-from .pronunciation_feedback import frames_for_comparison, pronunciation_feedback
+from .pronunciation_feedback import acoustic_alignment, frames_for_comparison, pitch_contour, pronunciation_feedback, tone_feedback
 from .speech import RATE, error_counts
 
 
@@ -274,7 +274,15 @@ class CorpusTest(unittest.TestCase):
             recording = {'content': b'audio', 'headers': {'Content-Type': 'audio/wav'}}
             self.assertNotIn('feedback', self.client.post(endpoint, **recording).json())
             result = self.client.post(endpoint, params={'feedback': True}, **recording)
-            self.assertEqual(result.json()['feedback'], {'status': 'no_reference'})
+            self.assertEqual(result.json()['feedback'], {'status': 'no_reference', 'toneStatus': 'unavailable'})
+            result = self.client.post(endpoint, params={'feedback': True, 'reference_text': 'Kumústa ka!'}, **recording)
+            self.assertEqual(result.json()['feedback'], {
+                'status': 'no_reference', 'referenceText': 'Kumústa ka!', 'wordsMatch': 100, 'toneStatus': 'unavailable',
+            })
+            result = self.client.post(endpoint, params={'feedback': True, 'reference_text': 'Marhay na aga'}, **recording)
+            self.assertEqual(result.json()['feedback'], {
+                'status': 'words_differ', 'referenceText': 'Marhay na aga', 'wordsMatch': 0, 'toneStatus': 'unavailable',
+            })
             result = self.client.get('/v1/speech/pronunciation', params={'text': 'Kumusta ka?', 'recorded_only': True})
             self.assertEqual(result.status_code, 404)
             synthesize.assert_not_called()
@@ -289,29 +297,65 @@ class CorpusTest(unittest.TestCase):
         altered = np.concatenate([0.1 * np.sin(2 * np.pi * f * t) for f in (2900, 1800, 960, 450)])
         source = {'kind': 'recorded', 'source': 'PLD'}
         with patch('server.pronunciation_feedback.reference_audio', return_value=(b'clip', 'pld', source)), \
-                patch('server.pronunciation_feedback.reference_frames', return_value=frames_for_comparison(reference)):
+                patch('server.pronunciation_feedback.reference_frames', return_value=frames_for_comparison(reference)), \
+                patch('server.pronunciation_feedback.pitch_contour', side_effect=ImportError):
             quiet = np.pad(reference * 0.1, (RATE // 2, RATE))
-            self.assertEqual(pronunciation_feedback(quiet, 'Kumusta ka?'), {
-                'referenceText': 'Kumusta ka?', 'source': source, 'status': 'close', 'pace': 'similar',
-            })
+            same_phrase = pronunciation_feedback(quiet, 'Kumusta ka?')
+            self.assertEqual(same_phrase['status'], 'close')
+            self.assertEqual(same_phrase['source'], source)
+            self.assertEqual(same_phrase['pace'], 'similar')
+            self.assertEqual(same_phrase['toneStatus'], 'unavailable')
+            self.assertGreaterEqual(same_phrase['referenceMatch'], 95)
             self.assertNotEqual(pronunciation_feedback(altered, 'Kumusta ka?')['status'], 'close')
             unclear = pronunciation_feedback(np.zeros(RATE), 'Kumusta ka?', 'Kumusta ka?')
             self.assertEqual(unclear['status'], 'inconclusive')
             self.assertNotIn('referenceMatch', unclear)
             wrong = pronunciation_feedback(reference, 'Marhay', 'Kumusta ka?')
             self.assertEqual(wrong['status'], 'words_differ')
+            self.assertEqual(wrong['wordsMatch'], 0)
             self.assertNotIn('referenceMatch', wrong)
-            with patch('server.pronunciation_feedback.acoustic_distance', return_value=0.14):
+            with patch('server.pronunciation_feedback.acoustic_alignment', return_value=(0.14, [])):
                 match = pronunciation_feedback(quiet, 'Kumusta ka?', 'Kumusta ka?')
                 self.assertEqual(match['referenceMatch'], 86)
                 self.assertEqual(match['pace'], 'similar')
                 slower = pronunciation_feedback(np.repeat(reference, 2), 'Kumusta ka?', 'Kumusta ka?')
                 self.assertEqual(slower['referenceMatch'], 86)
                 self.assertEqual(slower['pace'], 'slower')
-            with patch('server.pronunciation_feedback.acoustic_distance', return_value=0.25):
+            with patch('server.pronunciation_feedback.acoustic_alignment', return_value=(0.25, [])):
                 uncertain = pronunciation_feedback(quiet, 'Kumusta ka?', 'Kumusta ka?')
                 self.assertEqual(uncertain['status'], 'inconclusive')
                 self.assertNotIn('referenceMatch', uncertain)
+
+    @unittest.skipUnless(importlib.util.find_spec('numpy'), 'Speech dependencies are optional')
+    def test_tone_support_uses_distinct_voiced_frames_from_both_recordings(self):
+        import numpy as np
+
+        reference = np.linspace(-4, 4, 20)
+        stretched = np.repeat(reference, 2)
+        _, path = acoustic_alignment(np.repeat(np.eye(20), 2, axis=0), np.eye(20))
+        self.assertEqual(tone_feedback(stretched, reference, path), {'toneMatch': 100, 'toneStatus': 'close'})
+        stretched[12:] = np.nan
+        self.assertEqual(tone_feedback(stretched, reference, path), {'toneStatus': 'unavailable'})
+
+    @unittest.skipUnless(importlib.util.find_spec('librosa'), 'pYIN is an optional speech dependency')
+    def test_pyin_ignores_pitch_height_and_detects_a_reversed_contour(self):
+        import numpy as np
+
+        def contour(start, semitones):
+            frequency = start * 2 ** (np.linspace(0, semitones, RATE) / 12)
+            samples = 0.15 * np.sin(np.cumsum(frequency) * (2 * np.pi / RATE))
+            return pitch_contour(samples, 49)
+
+        reference = contour(160, 8)
+        higher = contour(240, 8)
+        falling = contour(160, -8)
+        alignment = list(enumerate(range(49)))
+        result = tone_feedback(higher, reference, alignment)
+        self.assertEqual(result['toneStatus'], 'close')
+        self.assertGreaterEqual(result['toneMatch'], 90)
+        result = tone_feedback(falling, reference, alignment)
+        self.assertEqual(result['toneStatus'], 'different')
+        self.assertLessEqual(result['toneMatch'], 50)
 
     def test_guided_tutor_matches_lesson_phrases_and_context_for_examples(self):
         # Tutor examples use an actual card in the bundled lesson, never client-supplied text.

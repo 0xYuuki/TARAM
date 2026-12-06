@@ -21,7 +21,6 @@ export function isTutorRequest(message) {
 
 export function practicePrompt(answer) {
   if (answer.kind === 'guided_answer' && !answer.question) return lessonCards.get(answer.cardId)?.expression ?? null;
-  if (answer.kind === 'practice_retry') return answer.target;
   return null;
 }
 
@@ -29,13 +28,26 @@ export function practiceResponse(message, target, feedback) {
   if (!target || isTutorRequest(message)) return null;
   const words = replyWords(message).join(' ');
   const matches = words === replyWords(target).join(' ');
-  if ((!matches && feedback) || ['words_differ', 'different', 'inconclusive'].includes(feedback?.status)) {
-    return { kind: 'practice_retry', target };
+  if ((!matches && feedback) || ['words_differ', 'different', 'inconclusive'].includes(feedback?.status)
+    || feedback?.toneStatus === 'different') {
+    return { kind: 'practice_retry' };
   }
   if (!matches) return null;
+  if (feedback) return { kind: 'practice_done', question: null };
   const question = target === lessonCards.get(greeting.cardId).expression ? checkIn.prompt
     : target === lessonCards.get(checkIn.cardId).expression ? introduction.prompt : null;
   return { kind: 'practice_done', question };
+}
+
+export function voiceCoachingKey({ status, toneStatus, pace }) {
+  if (status === 'words_differ') return 'voiceWordsDiffer';
+  if (status === 'no_reference') return 'voiceTextMatchOnly';
+  if (status === 'inconclusive') return 'voiceInconclusive';
+  if (status === 'different') return 'voiceTipRepeat';
+  if (toneStatus === 'different') return 'voiceTipTone';
+  if (pace === 'faster') return 'voiceTipSlower';
+  if (pace === 'slower') return 'voiceTipPace';
+  return status === 'close' ? 'voiceClose' : 'voiceFeedbackUnavailable';
 }
 
 export function resolveTutorConcept(conceptId, trackId) {

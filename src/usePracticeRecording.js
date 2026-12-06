@@ -17,7 +17,7 @@ export function useSpeechAvailable() {
   return available;
 }
 
-export function usePracticeRecording() {
+export function usePracticeRecording({ limitMs } = {}) {
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [recording, setRecording] = useState(false);
   const [uri, setUri] = useState(null);
@@ -29,11 +29,13 @@ export function usePracticeRecording() {
   const active = useRef(false);
   const mounted = useRef(false);
   const operation = useRef(false);
+  const timer = useRef(null);
 
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      clearTimeout(timer.current);
       if (active.current) {
         active.current = false;
         void Promise.resolve().then(() => recorder.stop()).then(() => {
@@ -53,6 +55,7 @@ export function usePracticeRecording() {
     setMessage('');
     try {
       if (active.current) {
+        clearTimeout(timer.current);
         try {
           await recorder.stop();
           if (!mounted.current) {
@@ -92,6 +95,9 @@ export function usePracticeRecording() {
       recorder.record();
       active.current = true;
       setRecording(true);
+      if (limitMs) timer.current = setTimeout(() => {
+        if (active.current) void toggleRecording();
+      }, limitMs);
     } catch {
       if (mounted.current) setMessage('recordingUnavailable');
       if (!active.current) void setAudioModeAsync({ allowsRecording: false }).catch(() => {});
@@ -126,5 +132,14 @@ export function usePracticeRecording() {
     return null;
   }
 
-  return { recording, uri, busy, message, transcribing, transcript, toggleRecording, recognize };
+  function clearTake() {
+    if (active.current || operation.current) return;
+    discardRecording(recordedUri.current);
+    recordedUri.current = null;
+    setUri(null);
+    setTranscript(null);
+    setMessage('');
+  }
+
+  return { recording, uri, busy, message, transcribing, transcript, toggleRecording, recognize, clearTake };
 }

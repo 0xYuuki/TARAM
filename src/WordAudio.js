@@ -86,6 +86,10 @@ export function usePronunciationRate() {
   return useContext(Context)?.rate ?? 1;
 }
 
+export function useStopWordAudio() {
+  return useContext(Context)?.release;
+}
+
 export function useTutorSpeechPlaying() {
   const status = useContext(Context)?.status;
   return Boolean(status?.tutorSpeech && status.audible);

@@ -78,4 +78,6 @@ def pronunciation_feedback(samples, transcript, target=None):
     # These are conservative similarity bands for a single recording. They are
     # coaching cues and have no calibration against expert Bikol correctness labels.
     status = 'close' if distance < 0.17 else 'different' if distance > 0.33 else 'inconclusive'
+    if target and status != 'inconclusive':
+        feedback['referenceMatch'] = round(100 * (1 - distance))
     return {**feedback, 'status': status, 'pace': pace}

@@ -6,13 +6,12 @@ import { NAGA_MEETING } from './guidedProgress';
 import { useText } from './languageContext';
 import { TUTOR_GUIDE_IDS } from './progress';
 import { requestCorpus } from './reviewedCorpus';
-import { matchReply } from './roleplayMatcher';
 import { API_URL } from './sync';
 import { TutorGuide } from './TutorGuide';
-import { lessonCards, replyToTutorMessage, resolveTutorConcept } from './tutorConversation';
+import { isTutorRequest, lessonCards, practicePrompt, practiceResponse, replyToTutorMessage, resolveTutorConcept } from './tutorConversation';
 import { usePracticeRecording, useSpeechAvailable } from './usePracticeRecording';
 import { Button, Icon, IconButton, palette, serif, styles } from './ui';
-import { useStopWordAudio, WordAudio } from './WordAudio';
+import { TutorSpeech, useStopWordAudio, WordAudio } from './WordAudio';
 
 const prompts = ['promptMorning', 'promptIntroduce', 'promptWell', 'promptExcuse', 'promptMarket'];
 const availableGuideIds = TUTOR_GUIDE_IDS.slice(0, 1);
@@ -21,45 +20,60 @@ const lookup = API_URL ? payload => requestCorpus('/v1/corpus/tutor', {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
 }) : undefined;
 
-function LessonTutorAnswer({ card, showExample, onExample, audioDisabled }) {
+function TutorExplanation({ script, words, language, audioDisabled }) {
+  const parts = script.split(/(\{\w+\})/).filter(Boolean).map(text => {
+    const key = /^\{(\w+)\}$/.exec(text)?.[1];
+    return key && Object.hasOwn(words, key) ? words[key] : { text };
+  });
+  return <>
+    <Text style={styles.body}>{parts.map((part, index) => part.word
+      ? <Text key={index} style={styles.strong}>{part.word}</Text> : part.text)}</Text>
+    <TutorSpeech parts={parts} language={language} disabled={audioDisabled} />
+  </>;
+}
+
+const coachingKeys = {
+  'naga-meeting-greeting': 'tutorCoachMorning',
+  'naga-meeting-introduction': 'tutorCoachIntroduction',
+  'naga-meeting-response': 'tutorCoachCheckIn',
+};
+
+function LessonTutorAnswer({ card, showExample, onExample, onPractice, audioDisabled, language, talking }) {
   const t = useText();
-  const turn = NAGA_MEETING.turns.find(item => item.cardId === card.id);
-  const [practice, setPractice] = useState(false);
-  const [reply, setReply] = useState('');
-  const [feedback, setFeedback] = useState(null);
-  const check = () => { if (reply.trim()) setFeedback(matchReply(turn, reply)); };
+  const words = { phrase: { word: card.expression }, good: { word: 'Marhay' }, morning: { word: 'aga' }, linker: { word: 'na' } };
 
   return <>
     <View style={styles.row}>
       <Text style={[screen.phrase, styles.rowText]}>{card.expression}</Text>
       <WordAudio text={card.expression} tutorSpeech disabled={audioDisabled} />
     </View>
-    <Text style={styles.strong}>{t(card.meaningKey)}</Text>
-    <Text style={styles.body}>{t(card.usageKey)}</Text>
+    {talking ? <Text style={styles.body}>{t(card.meaningKey)}</Text>
+      : <TutorExplanation script={t(coachingKeys[card.id])} words={words} language={language} audioDisabled={audioDisabled} />}
     <Text style={styles.caption}>{t('tutorLessonSource', { lesson: t(NAGA_MEETING.titleKey) })}</Text>
     <View style={screen.chips}>
       <Button kind="secondary" onPress={onExample}>{t(showExample ? 'tutorHideExample' : 'tutorShowExample')}</Button>
-      <Button onPress={() => setPractice(value => !value)}>{t(practice ? 'tutorClosePractice' : 'tutorTryIt')}</Button>
+      <Button disabled={audioDisabled} onPress={() => onPractice(card.expression)}>{t('tutorTryIt')}</Button>
     </View>
     {showExample && <View style={[styles.card, styles.row]}>
       <Text style={[styles.strong, styles.rowText]}>{card.example}</Text>
       <WordAudio text={card.example} tutorSpeech disabled={audioDisabled} />
     </View>}
-    {practice && <View style={styles.card}>
-      <Text style={styles.strong}>{t(turn.goalKey)}</Text>
-      <TextInput accessibilityLabel={t('guidedReply')} placeholder={t('guidedReply')} placeholderTextColor={palette.muted}
-        value={reply} maxLength={160} returnKeyType="send" onSubmitEditing={check} style={[screen.input, screen.replyInput]}
-        onChangeText={value => { setReply(value); setFeedback(null); }} />
-      <Button disabled={!reply.trim()} onPress={check}>{t('guidedSendReply')}</Button>
-      <Button kind="secondary" onPress={() => setFeedback('hint')}>{t('guidedHint')}</Button>
-      {feedback && <Text style={styles.body} accessibilityLiveRegion="polite">
-        {t(feedback === 'next' || feedback === 'clarify' ? `guidedOutcome.${feedback}` : turn.hintKey)}
-      </Text>}
-    </View>}
   </>;
 }
 
-function TutorAnswer({ answer, track, onAnswer, audioDisabled }) {
+function DictionaryAnswer({ entry, meaning, usage, language, audioDisabled }) {
+  const t = useText();
+  return <>
+    <View style={styles.row}>
+      <Text style={[screen.phrase, styles.rowText]}>{entry.expression}</Text>
+      <WordAudio text={entry.expression} uri={entry.audioUri} tutorSpeech disabled={audioDisabled} />
+    </View>
+    <TutorExplanation script={[t('tutorCoachDictionary', { meaning }), usage].filter(Boolean).join(' ')}
+      language={language} words={{ phrase: { word: entry.expression, uri: entry.audioUri } }} audioDisabled={audioDisabled} />
+  </>;
+}
+
+function TutorAnswer({ answer, track, onAnswer, onPractice, audioDisabled, language }) {
   const t = useText();
   const [showLessonExample, setShowLessonExample] = useState(Boolean(answer.example));
   return (
@@ -70,7 +84,8 @@ function TutorAnswer({ answer, track, onAnswer, audioDisabled }) {
         <WordAudio text={answer.expression} tutorSpeech disabled={audioDisabled} />
       </View>}
       {answer.kind === 'guided_answer' && <LessonTutorAnswer key={answer.cardId} card={lessonCards.get(answer.cardId)}
-        audioDisabled={audioDisabled} showExample={showLessonExample} onExample={() => setShowLessonExample(value => !value)} />}
+        audioDisabled={audioDisabled} showExample={showLessonExample} onExample={() => setShowLessonExample(value => !value)}
+        language={language} talking={Boolean(answer.question)} onPractice={onPractice} />}
       {answer.kind === 'guided_context_needed' && <Text style={styles.body}>{t('tutorChoosePhraseFirst')}</Text>}
       {answer.kind === 'guided_clarify' && <>
         <Text style={styles.strong}>{t('clarify')}</Text>
@@ -80,11 +95,8 @@ function TutorAnswer({ answer, track, onAnswer, audioDisabled }) {
       </>}
       {answer.kind === 'reviewed' && <>
         <Text style={styles.eyebrow}>{t(answer.entry.validationStatus === 'pending' ? 'importedPrototype' : 'reviewedCorpus')}</Text>
-        <View style={styles.row}>
-          <Text style={[screen.phrase, styles.rowText]}>{answer.entry.expression}</Text>
-          <WordAudio text={answer.entry.expression} uri={answer.entry.audioUri} tutorSpeech disabled={audioDisabled} />
-        </View>
-        <Text style={styles.body}>{answer.entry.meaning}</Text>
+        <DictionaryAnswer entry={answer.entry} meaning={answer.entry.meaning} usage={answer.entry.usage}
+          language={language} audioDisabled={audioDisabled} />
         <SourceLinks sources={answer.entry.sources} />
       </>}
       {answer.kind === 'reviewedChoices' && <>
@@ -104,11 +116,8 @@ function TutorAnswer({ answer, track, onAnswer, audioDisabled }) {
       </>}
       {answer.kind === 'answer' && <>
         <Text style={styles.caption}>{t('sample')}</Text>
-        <View style={styles.row}>
-          <Text style={[screen.phrase, styles.rowText]}>{answer.entry.expression}</Text>
-          <WordAudio text={answer.entry.expression} uri={answer.entry.audioUri} tutorSpeech disabled={audioDisabled} />
-        </View>
-        {answer.entry.usage && <Text style={styles.body}>{t(`usage.${answer.entry.conceptId}`)}</Text>}
+        <DictionaryAnswer entry={answer.entry} meaning={t(`concept.${answer.entry.conceptId}`)}
+          usage={answer.entry.usage && t(`usage.${answer.entry.conceptId}`)} language={language} audioDisabled={audioDisabled} />
       </>}
       {answer.kind === 'clarify' && <>
         <Text style={styles.strong}>{t('clarify')}</Text>
@@ -120,7 +129,8 @@ function TutorAnswer({ answer, track, onAnswer, audioDisabled }) {
         track: track.name, meaning: t(`concept.${answer.concept.id}`),
       })}</Text>}
       {answer.kind === 'unsupported' && <Text style={styles.body}>{t('tutorUnsupported')}</Text>}
-      {answer.kind === 'conversation_retry' && <Text style={styles.body}>{t('voiceTryReference')}</Text>}
+      {answer.kind === 'practice_retry' && <Text style={styles.body}>{t('voiceTryReference')}</Text>}
+      {answer.kind === 'practice_done' && <Text style={styles.body}>{t(answer.question ? 'tutorHeardPractice' : 'tutorAskAnother')}</Text>}
       {answer.question && <View style={styles.row}>
         <Text style={[styles.strong, styles.rowText]}>{answer.question}</Text>
         <WordAudio text={answer.question} tutorSpeech disabled={audioDisabled} />
@@ -138,12 +148,17 @@ const paceLabels = { slower: 'voiceSlower', faster: 'voiceFaster' };
 
 function VoiceFeedback({ feedback, disabled, onPractice }) {
   const t = useText();
-  const { status, referenceText, source, pace } = feedback;
+  const { status, referenceText, source, pace, referenceMatch } = feedback;
+  const scored = Number.isInteger(referenceMatch);
+  const tip = pace === 'faster' ? 'voiceTipSlower' : pace === 'slower' ? 'voiceTipPace'
+    : status === 'different' ? 'voiceTipRepeat' : 'voiceTipKeepPace';
   const audio = referenceText && `${API_URL}/v1/speech/pronunciation?recorded_only=true&text=${encodeURIComponent(referenceText)}`;
   return <View style={screen.feedback} accessibilityLiveRegion="polite">
     <Text style={styles.eyebrow}>{t('voiceFeedback')}</Text>
+    {scored && <Text style={styles.strong}>{t('voiceReferenceMatch', { score: referenceMatch })}</Text>}
     <Text style={styles.body}>{t(feedbackLabels[status] ?? 'voiceFeedbackUnavailable')}</Text>
-    {paceLabels[pace] && <Text style={styles.caption}>{t(paceLabels[pace])}</Text>}
+    {scored ? <Text style={styles.caption}>{t(tip)}</Text>
+      : paceLabels[pace] && <Text style={styles.caption}>{t(paceLabels[pace])}</Text>}
     {audio && <>
       <View style={styles.row}>
         <Text style={[styles.strong, styles.rowText]}>{t('voiceReference', { phrase: referenceText })}</Text>
@@ -154,7 +169,7 @@ function VoiceFeedback({ feedback, disabled, onPractice }) {
   </View>;
 }
 
-export function TutorChat({ track, guideId, onGuideChange }) {
+export function TutorChat({ track, guideId, onGuideChange, language }) {
   const t = useText();
   const voice = usePracticeRecording({ limitMs: 25000, silenceMs: 1500 });
   const speechAvailable = useSpeechAvailable();
@@ -190,24 +205,26 @@ export function TutorChat({ track, guideId, onGuideChange }) {
     setTurns(previous => previous.map(turn => turn.id === id ? { ...turn, reply } : turn));
   }
 
-  async function send(value = draft, feedback = null) {
+  async function send(value = draft, voiceResult = null) {
     const message = value.trim().slice(0, maxMessageLength);
-    if (!message || sending.current || (!feedback && voiceBusy)) return;
+    if (!message || sending.current || (!voiceResult && voiceBusy)) return;
+    const newRequest = isTutorRequest(message);
+    const feedback = newRequest ? null : voiceResult;
 
     sending.current = true;
     const id = ++revision.current;
     const contextCardId = latestReply?.kind === 'guided_answer' ? latestReply.cardId : null;
     scrollOnResize.current = true;
-    setTurns(previous => [...previous.slice(-23), { id, message, reply: null, feedback }]);
-    if (!feedback) setDraft('');
+    setTurns(previous => [...previous.slice(-23), { id, message, reply: null, feedback, spoken: Boolean(voiceResult) }]);
+    if (!voiceResult) setDraft('');
     setTools(null);
     try {
-      const reply = feedback?.status === 'words_differ'
-        ? { kind: 'conversation_retry', question: latestReply?.question }
-        : await replyToTutorMessage({ message, trackId: track.id, scenario, contextCardId, question: latestReply?.question, lookup });
+      const reply = practiceResponse(message, referenceText, feedback)
+        ?? await replyToTutorMessage({ message, trackId: track.id, scenario, contextCardId, question: latestReply?.question, lookup });
       if (revision.current === id) {
         scrollOnResize.current = true;
         replaceReply(id, reply);
+        setReferenceText(practicePrompt(reply));
       }
     } catch {
       if (revision.current === id) replaceReply(id, { kind: 'unsupported' });
@@ -220,7 +237,6 @@ export function TutorChat({ track, guideId, onGuideChange }) {
     const result = await voice.recognizeWithFeedback(referenceText);
     const text = result?.transcript.trim();
     if (!text) return;
-    if (result.feedback?.status !== 'words_differ') setReferenceText(null);
     voice.clearTake();
     await send(text, result.feedback ?? { status: 'unavailable' });
   }
@@ -257,14 +273,17 @@ export function TutorChat({ track, guideId, onGuideChange }) {
             scrollOnResize.current = false;
             conversation.current?.scrollToEnd({ animated: false });
           }}>
-          {turns.map(({ id, message, reply, feedback }) => <View key={id} style={screen.messages}>
+          {turns.map(({ id, message, reply, feedback, spoken }) => <View key={id} style={screen.messages}>
             <View style={screen.message}>
-              <Text style={styles.eyebrow}>{t(feedback ? 'tutorYouVoice' : 'tutorYou')}</Text>
+              <Text style={styles.eyebrow}>{t(spoken ? 'tutorYouVoice' : 'tutorYou')}</Text>
               <Text style={screen.messageText}>{message}</Text>
             </View>
             {feedback && <VoiceFeedback feedback={feedback} disabled={waiting || voiceBusy} onPractice={setReferenceText} />}
-            {reply ? <TutorAnswer answer={reply} track={track} audioDisabled={voiceBusy}
-              onAnswer={value => replaceReply(id, value)} />
+            {reply ? <TutorAnswer answer={reply} track={track} audioDisabled={voiceBusy || waiting} language={language}
+              onPractice={setReferenceText} onAnswer={value => {
+                replaceReply(id, value);
+                if (id === turns.at(-1)?.id) setReferenceText(practicePrompt(value));
+              }} />
               : <Text style={styles.caption} accessibilityLiveRegion="polite">{t('tutorReplyPending')}</Text>}
           </View>)}
         </ScrollView> : <Text style={styles.body}>{t('tutorWelcome')}</Text>}
@@ -296,7 +315,7 @@ export function TutorChat({ track, guideId, onGuideChange }) {
         </View>}
         {referenceText && <View style={styles.row}>
           <Text style={[styles.strong, styles.rowText]}>{t('voicePracticeTarget', { phrase: referenceText })}</Text>
-          <IconButton icon="x" label={t('voiceClearTarget')} disabled={waiting || voiceBusy} onPress={() => setReferenceText(null)} />
+          <Button kind="secondary" disabled={waiting || voiceBusy} onPress={() => setReferenceText(null)}>{t('tutorKeepChatting')}</Button>
         </View>}
         <View style={styles.row}>
           <TextInput accessibilityLabel={t('tutorInput')} value={draft} onChangeText={setDraft}
@@ -338,6 +357,5 @@ const screen = StyleSheet.create({
   disclosure: { minHeight: 44, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 4 },
   input: { flex: 1, minWidth: 0, paddingHorizontal: 12, paddingVertical: 9, borderWidth: 1, borderColor: palette.line,
     borderRadius: 12, minHeight: 46, maxHeight: 100, fontSize: 16, color: palette.ink },
-  replyInput: { flex: 0 },
   phrase: { color: palette.ink, fontFamily: serif, fontSize: 26, lineHeight: 31 },
 });

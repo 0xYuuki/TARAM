@@ -295,8 +295,23 @@ class CorpusTest(unittest.TestCase):
                 'referenceText': 'Kumusta ka?', 'source': source, 'status': 'close', 'pace': 'similar',
             })
             self.assertNotEqual(pronunciation_feedback(altered, 'Kumusta ka?')['status'], 'close')
-            self.assertEqual(pronunciation_feedback(np.zeros(RATE), 'Kumusta ka?')['status'], 'inconclusive')
-            self.assertEqual(pronunciation_feedback(reference, 'Marhay', 'Kumusta ka?')['status'], 'words_differ')
+            unclear = pronunciation_feedback(np.zeros(RATE), 'Kumusta ka?', 'Kumusta ka?')
+            self.assertEqual(unclear['status'], 'inconclusive')
+            self.assertNotIn('referenceMatch', unclear)
+            wrong = pronunciation_feedback(reference, 'Marhay', 'Kumusta ka?')
+            self.assertEqual(wrong['status'], 'words_differ')
+            self.assertNotIn('referenceMatch', wrong)
+            with patch('server.pronunciation_feedback.acoustic_distance', return_value=0.14):
+                match = pronunciation_feedback(quiet, 'Kumusta ka?', 'Kumusta ka?')
+                self.assertEqual(match['referenceMatch'], 86)
+                self.assertEqual(match['pace'], 'similar')
+                slower = pronunciation_feedback(np.repeat(reference, 2), 'Kumusta ka?', 'Kumusta ka?')
+                self.assertEqual(slower['referenceMatch'], 86)
+                self.assertEqual(slower['pace'], 'slower')
+            with patch('server.pronunciation_feedback.acoustic_distance', return_value=0.25):
+                uncertain = pronunciation_feedback(quiet, 'Kumusta ka?', 'Kumusta ka?')
+                self.assertEqual(uncertain['status'], 'inconclusive')
+                self.assertNotIn('referenceMatch', uncertain)
 
     def test_guided_tutor_matches_lesson_phrases_and_context_for_examples(self):
         # Tutor examples use an actual card in the bundled lesson, never client-supplied text.
@@ -306,7 +321,7 @@ class CorpusTest(unittest.TestCase):
         response = {'kind': 'guided_answer', 'cardId': 'naga-meeting-response'}
         unsupported = {'kind': 'unsupported'}
         groups = (
-            (greeting, ('Good morning', 'How do I say good morning in Central Bikol?', 'Marháy na aga!',
+            (greeting, ('Good morning', 'How to say goodmorning?', 'How do I say good morning in Central Bikol?', 'Marháy na aga!',
                         'Paano sabihin sa Bikol ang magandang umaga?', 'Translate morning greeting',
                         'What does Marhay na aga mean?', 'Marhay na aga tabi', 'Batî sa aga',
                         'How to say good morning in Sentral Bikol?', 'Translate greet someone in the morning')),

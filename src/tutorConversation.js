@@ -6,8 +6,37 @@ import { createTutor } from './tutor.js';
 const tutor = createTutor(CORPUS, { includeDrafts: true });
 const exampleRequests = new Set(NAGA_MEETING.tutor.exampleRequests.map(text => replyWords(text).join(' ')));
 const [greeting, introduction, checkIn] = NAGA_MEETING.turns;
+const lookupPrefixes = NAGA_MEETING.tutor.lookupPrefixes.map(text => replyWords(text).join(' ')).sort((a, b) => b.length - a.length);
+const lookupSuffixes = NAGA_MEETING.tutor.lookupSuffixes.map(text => replyWords(text).join(' '));
+const checkInWords = replyWords(checkIn.prompt).join(' ');
 
 export const lessonCards = new Map(NAGA_MEETING.cards.map(card => [card.id, card]));
+const lessonAliases = new Map([...lessonCards].flatMap(([id, card]) =>
+  [card.expression, ...NAGA_MEETING.tutor.aliases[id]].map(alias => [replyWords(alias).join(' '), id])));
+
+export function isTutorRequest(message) {
+  const words = replyWords(message).join(' ');
+  return exampleRequests.has(words) || lookupPrefixes.some(prefix => words.startsWith(prefix + ' '));
+}
+
+export function practicePrompt(answer) {
+  if (answer.kind === 'guided_answer' && !answer.question) return lessonCards.get(answer.cardId)?.expression ?? null;
+  if (answer.kind === 'practice_retry') return answer.target;
+  return null;
+}
+
+export function practiceResponse(message, target, feedback) {
+  if (!target || isTutorRequest(message)) return null;
+  const words = replyWords(message).join(' ');
+  const matches = words === replyWords(target).join(' ');
+  if ((!matches && feedback) || ['words_differ', 'different', 'inconclusive'].includes(feedback?.status)) {
+    return { kind: 'practice_retry', target };
+  }
+  if (!matches) return null;
+  const question = target === lessonCards.get(greeting.cardId).expression ? checkIn.prompt
+    : target === lessonCards.get(checkIn.cardId).expression ? introduction.prompt : null;
+  return { kind: 'practice_done', question };
+}
 
 export function resolveTutorConcept(conceptId, trackId) {
   return tutor.resolveConcept(conceptId, trackId);
@@ -21,7 +50,7 @@ export async function replyToTutorMessage({ message, trackId, scenario, contextC
       : { kind: 'guided_context_needed' };
   }
   if (trackId === NAGA_MEETING.trackId) {
-    if (words === replyWords(checkIn.prompt).join(' ')) {
+    if (words === checkInWords) {
       return { kind: 'guided_answer', cardId: checkIn.cardId, question: checkIn.prompt };
     }
     if (question === checkIn.prompt && matchReply(checkIn, message) === 'next') {
@@ -60,7 +89,13 @@ export async function replyToTutorMessage({ message, trackId, scenario, contextC
     } catch { /* Use the labeled starter tutor when the server is unavailable. */ }
   }
 
-  const card = trackId === NAGA_MEETING.trackId && fallback.kind === 'answer'
-    && NAGA_MEETING.cards.find(item => item.expression === fallback.entry.expression);
-  return card ? { kind: 'guided_answer', cardId: card.id } : fallback;
+  if (trackId === NAGA_MEETING.trackId) {
+    const prefix = lookupPrefixes.find(item => words.startsWith(item + ' '));
+    const subject = prefix ? words.slice(prefix.length + 1) : words;
+    const suffix = lookupSuffixes.find(item => subject.endsWith(' ' + item));
+    const cardId = lessonAliases.get(words) ?? lessonAliases.get(suffix ? subject.slice(0, -suffix.length - 1) : subject)
+      ?? (fallback.kind === 'answer' && lessonAliases.get(replyWords(fallback.entry.expression).join(' ')));
+    if (cardId) return { kind: 'guided_answer', cardId };
+  }
+  return fallback;
 }

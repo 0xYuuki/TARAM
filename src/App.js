@@ -351,7 +351,7 @@ function Shell() {
           {tab === 'learn' && view === 'lesson-review' && <ReviewSession cards={retryCards} lessonReview onBack={() => setView('result')}
             onReview={(id, correct) => { void update(value => recordGuidedRetry(value, result.id, id, correct)); }} />}
           {tab === 'learn' && view === 'review' && <ReviewSession cards={due} onReview={reviewWord} onBack={() => setView('home')} />}
-          {tab === 'practice' && <Practice track={track} guideId={progress.tutorGuideId}
+          {tab === 'practice' && <Practice track={track} guideId={progress.tutorGuideId} language={language.id}
             onGuideChange={id => { void update(value => ({ ...value, tutorGuideId: id })); }} />}
           {tab === 'progress' && <Progress progress={progress} syncing={syncing} onSync={() => { void syncNow(); }}
             onReviewMissed={attempt => { setResult(attempt); changeTab('learn', 'lesson-review'); }}

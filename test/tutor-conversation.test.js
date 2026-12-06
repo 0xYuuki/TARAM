@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { replyToTutorMessage } from '../src/tutorConversation.js';
+import { practicePrompt, practiceResponse, replyToTutorMessage } from '../src/tutorConversation.js';
 
 test('the tutor answers a Bikol check-in and can give an example as the next chat turn', async () => {
   const greeting = await replyToTutorMessage({ trackId: 'naga', message: 'Kumusta ka?' });
@@ -42,4 +42,23 @@ test('chat falls back to lesson phrases without inventing an answer when lookup 
   assert.equal((await replyToTutorMessage({ trackId: 'naga', message: 'Good morning', lookup })).cardId,
     'naga-meeting-greeting');
   assert.equal((await replyToTutorMessage({ trackId: 'naga', message: 'zzzz', lookup })).kind, 'unsupported');
+});
+
+test('a goodmorning request offers a practice target even without a server', async () => {
+  const reply = await replyToTutorMessage({ trackId: 'naga', message: 'How to say goodmorning?' });
+  assert.equal(reply.cardId, 'naga-meeting-greeting');
+  assert.equal(practicePrompt(reply), 'Marhay na aga');
+  assert.equal(practicePrompt(await replyToTutorMessage({ trackId: 'naga', message: 'Marhay na aga!' })), null);
+});
+
+test('phrase attempts continue, retry, or give way to a new question', () => {
+  const target = 'Marhay na aga';
+  assert.deepEqual(practiceResponse('Marháy na aga!', target, { status: 'close', referenceMatch: 86 }),
+    { kind: 'practice_done', question: 'Kumusta ka?' });
+  assert.equal(practiceResponse(target, target, { status: 'no_reference' }).kind, 'practice_done');
+  for (const status of ['inconclusive', 'different', 'words_differ']) {
+    assert.equal(practicePrompt(practiceResponse(target, target, { status })), target);
+  }
+  assert.equal(practicePrompt(practiceResponse('Marhay na hapon', target, { status: 'no_reference' })), target);
+  assert.equal(practiceResponse('How do you say thank you?', target, { status: 'words_differ' }), null);
 });

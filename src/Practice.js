@@ -50,7 +50,7 @@ export function ReviewSession({ cards, onReview, onBack, lessonReview = false })
   </>;
 }
 
-export function Practice({ track, guideId, onGuideChange }) {
+export function Practice({ track, guideId, onGuideChange, language }) {
   const t = useText();
   return (
     <>
@@ -58,7 +58,7 @@ export function Practice({ track, guideId, onGuideChange }) {
         <View style={styles.rowText}><Heading title={t('conversationTutor')} /></View>
         <PronunciationSpeed />
       </View>
-      <TutorChat key={track.id} track={track} guideId={guideId} onGuideChange={onGuideChange} />
+      <TutorChat key={track.id} track={track} guideId={guideId} onGuideChange={onGuideChange} language={language} />
     </>
   );
 }

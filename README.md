@@ -65,7 +65,9 @@ The shared Central Bikol vocabulary in `src/vocabulary.js` uses the everyday spe
 
 **Ask TARAM** in Practice keeps the current conversation in memory. Type a message or, with Whisper enabled, tap the microphone and speak. After a pause of about 1.5 seconds or a tap on Stop, the server transcribes the temporary clip, then the chat shows what TARAM heard and replies automatically. Greeting someone can lead to a check-in and an introduction.
 
-For a phrase with a stored recording, Ask TARAM compares the sounds and pace against that recording. You can listen and select **Practice this phrase** to use it as the next voice target. The feedback describes similarity to one recording. It has no validation as a Bikol pronunciation grade. The server never uses synthesized speech as a reference.
+Ask TARAM can explain the Naga lesson phrases in the selected app language. **Hear tutor** plays the explanation using a matching device voice and the Bikol examples using TARAM's pronunciation audio. Read the explanation and play individual examples if a device voice is unavailable.
+
+When the tutor invites you to repeat a phrase, your next voice message is compared against its stored recording. You can also replay a reference and select **Practice this phrase**. The server trims silence, aligns the audio, and computes a normalized distance between their sounds. For a usable match it returns `feedback.referenceMatch = round(100 × (1 − distance))`. A coaching tip describes the differences in sound or pace. The score describes similarity to one recording and has no validation as a Bikol pronunciation grade. Synthesized speech is never used as a comparison reference.
 
 The chat also teaches three phrases from **Meeting someone in Naga**. Its lesson lookup ranks the original phrase, known aliases, and phrases inside supported translation requests. Ask for an example after discussing a lesson phrase, or tap **Show example**. **Try it** uses the guided lesson's reply matcher and shows feedback on the typed reply. Unsupported questions fall through to the existing corpus and sample lookup.
 

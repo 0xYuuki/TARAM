@@ -4,7 +4,8 @@ import { useText } from './languageContext';
 import { playPronunciation } from './pronunciationPlayer';
 import { requestCorpus } from './reviewedCorpus';
 import { API_URL } from './sync';
-import { Icon, palette, styles } from './ui';
+import { playTutorNarration } from './tutorNarration';
+import { Button, Icon, palette, styles } from './ui';
 
 const Context = createContext(null);
 
@@ -24,26 +25,18 @@ export function WordAudioProvider({ children }) {
     else setStatus(previous => previous?.id === playback.id ? { ...previous, state: 'ready', audible: false } : previous);
   }, []);
 
-  const toggle = useCallback((id, text, uri, tutorSpeech, reference) => {
+  const togglePlayback = useCallback((id, tutorSpeech, source, start) => {
     const cancelling = current.current?.id === id;
     release();
     if (cancelling) return;
-    const query = `?text=${encodeURIComponent(text)}`;
-    const url = uri || (API_URL && `${API_URL}/v1/speech/pronunciation${query}`);
-    if (!url) {
+    if (!start) {
       setStatus({ id, state: 'offline' });
       return;
     }
 
     const playback = { id };
     current.current = playback;
-    const source = reference ?? (uri ? { kind: 'recorded' } : null);
     setStatus({ id, state: 'loading', playback, tutorSpeech, audible: false, source });
-    if (!uri) {
-      requestCorpus(`/v1/speech/pronunciation/source${query}`).then(source => {
-        setStatus(previous => previous?.playback === playback ? { ...previous, source } : previous);
-      }).catch(() => {});
-    }
     const failed = () => {
       if (current.current !== playback) return;
       release(id);
@@ -51,7 +44,7 @@ export function WordAudioProvider({ children }) {
     };
     playback.timeout = setTimeout(failed, 20000);
     try {
-      const stop = playPronunciation(url, rate, {
+      const stop = start(rate, {
         playing() {
           if (current.current !== playback) return;
           clearTimeout(playback.timeout);
@@ -64,6 +57,9 @@ export function WordAudioProvider({ children }) {
             ? { ...previous, audible: false } : previous);
         },
         ended() { if (current.current === playback) release(id, true); },
+        reportSource(source) {
+          setStatus(previous => previous?.playback === playback ? { ...previous, source } : previous);
+        },
         failed,
       });
       if (current.current === playback) playback.stop = stop;
@@ -73,13 +69,23 @@ export function WordAudioProvider({ children }) {
     }
   }, [rate, release]);
 
+  const toggle = useCallback((id, text, uri, tutorSpeech, reference) => {
+    const query = `?text=${encodeURIComponent(text)}`;
+    const url = uri || (API_URL && `${API_URL}/v1/speech/pronunciation${query}`);
+    togglePlayback(id, tutorSpeech, reference ?? (uri ? { kind: 'recorded' } : null), url && ((rate, events) => {
+      if (!uri) requestCorpus(`/v1/speech/pronunciation/source${query}`).then(events.reportSource).catch(() => {});
+      return playPronunciation(url, rate, events);
+    }));
+  }, [togglePlayback]);
+
   const toggleSpeed = useCallback(() => {
     release();
     setSlow(previous => !previous);
   }, [release]);
 
   useEffect(() => () => release(), [release]);
-  const controls = useMemo(() => ({ status, toggle, release, rate, toggleSpeed }), [status, toggle, release, rate, toggleSpeed]);
+  const controls = useMemo(() => ({ status, toggle, togglePlayback, release, rate, toggleSpeed }),
+    [status, toggle, togglePlayback, release, rate, toggleSpeed]);
   return <Context.Provider value={controls}>{children}</Context.Provider>;
 }
 
@@ -94,6 +100,23 @@ export function useStopWordAudio() {
 export function useTutorSpeechPlaying() {
   const status = useContext(Context)?.status;
   return Boolean(status?.tutorSpeech && status.audible);
+}
+
+export function TutorSpeech({ parts, language, disabled }) {
+  const t = useText();
+  const id = useId();
+  const { status, release, togglePlayback } = useContext(Context);
+  const current = status?.id === id ? status : null;
+  const active = current?.state === 'loading' || current?.state === 'playing';
+  useEffect(() => () => release(id), [id, release, language]);
+  return <View>
+    <Button kind="secondary" icon={active ? 'square' : 'volume-2'} disabled={disabled}
+      onPress={() => togglePlayback(id, true, null, (rate, events) => playTutorNarration(parts, language, rate, events))}>
+      {t(active ? 'stopTutorSpeech' : 'hearTutor')}
+    </Button>
+    {current?.state === 'error' && <Text style={styles.caption} accessibilityLiveRegion="polite">{t('tutorSpeechUnavailable')}</Text>}
+    {current?.source?.kind === 'synthetic' && <Text style={styles.caption}>{t('tutorSyntheticExamples')}</Text>}
+  </View>;
 }
 
 export function PronunciationSpeed() {

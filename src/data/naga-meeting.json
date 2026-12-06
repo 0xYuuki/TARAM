@@ -6,10 +6,10 @@
   "introKey": "guidedMeetingIntro",
   "tutor": {
     "exampleRequests": ["example", "example please", "give me an example", "can you give me an example", "show me an example", "can you show me an example", "use it in a sentence", "give me a sentence", "halimbawa", "magbigay ng halimbawa", "gamitin sa pangungusap", "halimbawang pangungusap", "tao nin halimbawa", "gamiton sa pangungusap"],
-    "lookupPrefixes": ["how do i say", "how can i say", "how to say", "what does", "what is", "translate", "paano sabihin ang", "paano sabihin", "paano sabihin sa bikol ang", "paano mo sasabihin ang", "ano ang ibig sabihin ng", "pano sasabihon an", "pano mo sasabihon an", "ano an kahulugan kan"],
+    "lookupPrefixes": ["how do i say", "how can i say", "how do you say", "how to say", "how to pronounce", "how do i pronounce", "what does", "what is", "translate", "paano sabihin ang", "paano sabihin", "paano sabihin sa bikol ang", "paano mo sasabihin ang", "ano ang ibig sabihin ng", "pano sasabihon an", "pano mo sasabihon an", "ano an kahulugan kan"],
     "lookupSuffixes": ["in central bikol", "in sentral bikol", "in bikol", "sa bikol", "sa sentral bikol", "mean"],
     "aliases": {
-      "naga-meeting-greeting": ["marháy na aga", "marhay na aga tabi", "good morning", "magandang umaga", "batî sa aga", "morning greeting", "greet someone in the morning"],
+      "naga-meeting-greeting": ["marháy na aga", "marhay na aga tabi", "good morning", "goodmorning", "magandang umaga", "batî sa aga", "morning greeting", "greet someone in the morning"],
       "naga-meeting-introduction": ["i am maya", "i m maya", "my name is maya", "ako ay si maya", "si maya ako", "introduce myself", "introduce yourself", "pagpakilala bilang maya", "magpakilala"],
       "naga-meeting-response": ["i m well thanks", "i am well thanks", "i m fine thanks", "i am fine thank you", "mabuti naman salamat", "mabuti ako salamat", "marhay man ako", "say i am doing well"]
     }

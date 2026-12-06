@@ -12,6 +12,7 @@ export default {
   lessonReviewComplete: 'Tapos na ang pagbabalik-aral. Nakatakda na ang susunod mong repasuhin.',
   approximateWordAudio: 'Boses ng AI · gabay lamang',
   recordedWordAudio: 'Rekording ng tagapagsalita',
+  localWordAudio: 'Lokal na rekording ng boses',
   tutorExamples: "Mga halimbawa",
   playIndividualWords: 'Pakinggan ang bawat salita',
   hideIndividualWords: 'Itago ang mga salitang magkakahiwalay',

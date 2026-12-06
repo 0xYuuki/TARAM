@@ -163,6 +163,8 @@ python -m server.tts_recordings record --id BK001
 
 Edit `local-data/tts-recordings/prompts.csv` if the speaker corrects a line. For the recorder, press **Enter** to start, **q** after the final pause, and **y** after checking the replay. Choose **r** to retake it or **s** to skip. `python -m server.tts_recordings record --limit 10` offers the next ten missing lines. To use a different microphone, get its source name with `pactl list short sources` and pass it as `--device SOURCE`. If you record in an audio editor instead, export one mono WAV per line to `local-data/tts-recordings/wav`, using names such as `BK001.wav`.
 
+The local backend launcher reads that same session for pronunciation playback and for sound and tone feedback in **Ask TARAM**. It uses the WAV whose prompt matches the whole word or phrase, ignoring case and sentence punctuation while preserving written stress marks. Missing clips use the existing pronunciation sources. Use `TARAM_LOCAL_RECORDINGS_DIR` to point a local server to another session folder, or set it to an empty value to disable it. Keep personal recordings in the ignored local-data directory and use the recordings only on a server you intend to share them through.
+
 Start by recording through `BK036`. This includes 30 training lines and six validation lines. The importer checks recorded takes for silence, clipping, duplicate audio, and audio format, then converts accepted takes to 16 kHz mono WAV and matches files to the Bikol text by ID. Listen for any transcript mismatch before importing. Lines `BK081` to `BK092` supply the separate listening test and stay out of training. Record those as well if you want human reference takes for the test.
 
 ```bash

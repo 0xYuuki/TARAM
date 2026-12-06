@@ -164,7 +164,7 @@ export function WordAudio({ text, uri, disabled = false, tutorSpeech = false, re
         <Text style={[screen.source, screen.link]}>
           {[t('recordedWordAudio'), source.creator || source.source, source.license].filter(Boolean).join(' · ')}
         </Text>
-      </Pressable> : <Text style={screen.source}>{t('recordedWordAudio')}</Text>)}
+      </Pressable> : <Text style={screen.source}>{t(source.local ? 'localWordAudio' : 'recordedWordAudio')}</Text>)}
     </View>
   );
 }

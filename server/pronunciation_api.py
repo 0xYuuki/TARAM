@@ -1,3 +1,4 @@
+import csv
 import hashlib
 import json
 import logging
@@ -14,6 +15,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from .db import connect
 from .listening_api import available_recordings, clip_file, clips_folder
 from .pronunciation_audio import recorded_wav, speech_wav
+from .recording_manifest import read_prompts, synthesis_text
 
 
 router = APIRouter(prefix='/v1/speech', tags=['pronunciation playback'])
@@ -33,14 +35,6 @@ def recording_key(text):
 
 def reference_filename(key):
     return hashlib.sha256(' '.join(key).encode('utf-8')).hexdigest() + '.flac'
-
-
-def synthesis_text(text):
-    # This checkpoint's alphabet is Latin a-z with a few separators. Keep vowel letters
-    # when an import includes stress marks that the tokenizer would otherwise drop.
-    base = unicodedata.normalize('NFKD', text.casefold()).replace('’', "'").replace('–', '—')
-    base = ''.join(char for char in base if not unicodedata.combining(char))
-    return ' '.join(re.sub(r"[^a-z'—-]+", ' ', base).split())
 
 
 @lru_cache(maxsize=1)
@@ -114,7 +108,36 @@ def commons_recording(target):
                    'url': source_url, 'license': metadata['license'], 'licenseUrl': license_url}
 
 
+@lru_cache(maxsize=2)
+def local_pronunciation_index(root, modified):
+    return {recording_key(row['text']): row['id'] for row in read_prompts(root)}
+
+
+def local_recording(target):
+    directory = os.getenv('TARAM_LOCAL_RECORDINGS_DIR')
+    if not directory:
+        return None
+    try:
+        root = Path(directory).resolve()
+        manifest = (root / 'prompts.csv').resolve()
+        folder = (root / 'wav').resolve()
+        if not manifest.is_relative_to(root) or not folder.is_relative_to(root):
+            return None
+        clip_id = local_pronunciation_index(root, manifest.stat().st_mtime_ns).get(target)
+        if clip_id is None:
+            return None
+        path = (folder / f'{clip_id}.wav').resolve()
+        if not path.is_relative_to(folder):
+            return None
+        return recorded_wav(path, path.stat().st_mtime_ns)
+    except (csv.Error, ImportError, ValueError, RuntimeError, OSError):
+        # Missing, invalid, or unreadable local takes leave the other sources available.
+        return None
+
+
 def reference_audio(target):
+    if audio := local_recording(target):
+        return audio, 'local-recording', {'kind': 'recorded', 'source': 'Local recording', 'local': True}
     for path, voice in pld_recordings(target):
         try:
             content = recorded_wav(path, path.stat().st_mtime_ns)

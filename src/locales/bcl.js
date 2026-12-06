@@ -12,6 +12,7 @@ export default {
   lessonReviewComplete: 'Tapos na an pagrepaso. Nakatalaan na an sunod mong repasohon.',
   approximateWordAudio: 'Boses nin AI · giya sana',
   recordedWordAudio: 'Rekord kan parataram',
+  localWordAudio: 'Lokal na rekord kan boses',
   tutorExamples: "Mga halimbawa",
   playIndividualWords: 'Dangogon an lambang tataramon',
   hideIndividualWords: 'Itago an mga nakasuhay na tataramon',

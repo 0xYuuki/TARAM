@@ -45,7 +45,8 @@ function ListeningQuestion({ state, onChange }) {
       <View style={styles.card}>
         <Heading title={t(listening.questionKey)} />
         {clip && <>
-          <ReferenceAudio uri={`${API_URL}${clip.audioPath}?clarity=1`} stream />
+          <ReferenceAudio uri={`${API_URL}${clip.audioPath}${clip.local ? '' : '?clarity=1'}`} stream />
+          {clip.local && <Text style={styles.caption}>{t('localWordAudio')}</Text>}
           <SourceLinks sources={clip.sources} />
         </>}
         {clip === undefined && !showText && <Text style={styles.caption}>{t('loadingAudio')}</Text>}

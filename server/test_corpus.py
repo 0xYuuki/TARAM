@@ -33,7 +33,7 @@ class CorpusTest(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, {'TARAM_DATABASE_URL': '', 'TARAM_SQLITE_PATH': str(self.root / 'test.sqlite3'),
                                                 'TARAM_ASR_MODEL_DIR': '', 'TARAM_NONCOMMERCIAL_RESEARCH': '0',
                                                 'TARAM_PLD_AUDIO_DIR': '', 'TARAM_TTS_MODEL_DIR': '', 'TARAM_OLLAMA_MODEL': '',
-                                                'TARAM_COMMONS_PRONUNCIATION_DIR': ''}))
+                                                'TARAM_COMMONS_PRONUNCIATION_DIR': '', 'TARAM_LOCAL_RECORDINGS_DIR': ''}))
         self.client = self.enterContext(TestClient(app))
 
     def prepare_smol(self):
@@ -475,6 +475,39 @@ class CorpusTest(unittest.TestCase):
             self.assertEqual(response.headers['x-taram-voice'], 'pld-bcl')
             self.assertEqual(self.client.get(endpoint, params={'text': 'ako si Maya'}).status_code, 503)
             self.assertEqual(recording.call_count, 1)
+
+    def test_local_recording_takes_priority_for_exact_playback_and_acoustic_feedback(self):
+        folder = self.root / 'wav'
+        folder.mkdir()
+        take = folder / 'BK001.wav'
+        take.write_bytes(b'fixture')
+        manifest = self.root / 'prompts.csv'
+        heading = 'id,split,category,text,meaning_or_cue\n'
+        manifest.write_text(heading + 'BK001,train,Greeting,Kumusta ka?,How are you?\n', encoding='utf-8')
+        query = {'text': ' KUMUSTA ka! '}
+        endpoint = '/v1/speech/pronunciation'
+        with patch.dict(os.environ, {'TARAM_LOCAL_RECORDINGS_DIR': str(self.root)}), \
+                patch('server.pronunciation_api.recorded_wav', return_value=b'RIFF-local') as recorded, \
+                patch('server.pronunciation_api.pld_recordings', return_value=[]) as pld:
+            response = self.client.get(endpoint, params=query)
+            self.assertEqual((response.headers['x-taram-voice'], response.content), ('local-recording', b'RIFF-local'))
+            source = self.client.get(endpoint + '/source', params=query).json()
+            self.assertEqual(source, {'kind': 'recorded', 'source': 'Local recording', 'local': True})
+            clip = self.client.get('/v1/corpus/guided/naga-meeting-someone').json()['listening']['audio']
+            self.assertTrue(clip['local'])
+            self.assertEqual(self.client.get(clip['audioPath']).content, b'RIFF-local')
+            # The feedback lookup must use the same WAV bytes as playback.
+            with patch('server.pronunciation_feedback.reference_frames', side_effect=ValueError) as feedback_audio, \
+                    patch('server.pronunciation_feedback.frames_for_comparison', return_value=([], [])):
+                self.assertEqual(pronunciation_feedback([], 'Kumusta ka?')['source'], source)
+                feedback_audio.assert_called_once_with(b'RIFF-local')
+            pld.assert_not_called()
+            self.assertEqual(recorded.call_args.args[0], take)
+            self.assertEqual(self.client.get(endpoint, params={'text': 'Kumusta', 'recorded_only': True}).status_code, 404)
+            take.unlink()
+            pld.return_value = [(manifest, 'pld-naga')]
+            response = self.client.get(endpoint, params=query)
+            self.assertEqual(response.headers['x-taram-voice'], 'pld-naga')
 
     @unittest.skipUnless(importlib.util.find_spec('numpy'), 'Speech dependencies are optional')
     def test_clear_speech_boosts_quiet_clips_without_clipping(self):

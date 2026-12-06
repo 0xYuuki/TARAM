@@ -17,6 +17,7 @@ export TARAM_NONCOMMERCIAL_RESEARCH=1
 export TARAM_PLD_AUDIO_DIR=${TARAM_PLD_AUDIO_DIR:-"$PWD/local-data/downloads/audio"}
 export TARAM_PLD_PRONUNCIATION_DIR=${TARAM_PLD_PRONUNCIATION_DIR:-"$PWD/local-data/pld/pronunciation"}
 export TARAM_COMMONS_PRONUNCIATION_DIR=${TARAM_COMMONS_PRONUNCIATION_DIR:-"$PWD/local-data/commons-pronunciation"}
+export TARAM_LOCAL_RECORDINGS_DIR=${TARAM_LOCAL_RECORDINGS_DIR-"$PWD/local-data/tts-recordings"}
 export TARAM_TTS_MODEL_DIR=${TARAM_TTS_MODEL_DIR:-"$PWD/models/mms-tts-bcl"}
 export TARAM_ASR_MODEL_DIR=${TARAM_ASR_MODEL_DIR:-"$PWD/models/whisper-small-pld-bcl"}
 exec "$python" -m uvicorn server.main:app --host 127.0.0.1 --port "${TARAM_BACKEND_PORT:-8000}"

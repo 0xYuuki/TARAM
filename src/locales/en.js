@@ -12,6 +12,7 @@ export default {
   lessonReviewComplete: 'Review complete. Your next reviews are scheduled.',
   approximateWordAudio: 'AI voice · approximate',
   recordedWordAudio: 'Speaker recording',
+  localWordAudio: 'Local voice recording',
   tutorExamples: "Examples",
   playIndividualWords: 'Listen to each word',
   hideIndividualWords: 'Hide individual words',

@@ -334,7 +334,7 @@ function Shell() {
           {!!notice && <Text accessibilityLiveRegion="polite" style={screen.notice}>{t(notice)}</Text>}
           {saveError && <Text accessibilityLiveRegion="polite" style={styles.status}>{t('saveError')}</Text>}
           {tab === 'learn' && view === 'home' && <LearnHome lessons={lessons} offline={progress.offline.map(courseLessonId)} completed={completed}
-            nextAction={nextAction} reviewCount={due.length} onReview={() => changeTab('practice', 'review')}
+            nextAction={nextAction} reviewCount={due.length} onReview={() => setView('review')}
             guidedReplay={nextLesson ? NAGA_MEETING : null} onGuided={startGuided}
             onStart={startLesson} onDownload={saveOffline}
             onDictionary={() => { setNotice(''); setView('dictionary'); }} />}
@@ -353,11 +353,9 @@ function Shell() {
           </View>}
           {tab === 'learn' && view === 'lesson-review' && <ReviewSession cards={retryCards} lessonReview onBack={() => setView('result')}
             onReview={(id, correct) => { void update(value => recordGuidedRetry(value, result.id, id, correct)); }} />}
-          {tab === 'practice' && (view === 'review'
-            ? <ReviewSession cards={due} onReview={reviewWord} onBack={() => changeTab('learn')} />
-            : <Practice track={track} card={lesson.cards[0]} due={due} onReview={reviewWord}
-                guideId={progress.tutorGuideId}
-                onGuideChange={id => { void update(value => ({ ...value, tutorGuideId: id })); }} />)}
+          {tab === 'learn' && view === 'review' && <ReviewSession cards={due} onReview={reviewWord} onBack={() => setView('home')} />}
+          {tab === 'practice' && <Practice track={track} card={lesson.cards[0]} guideId={progress.tutorGuideId}
+            onGuideChange={id => { void update(value => ({ ...value, tutorGuideId: id })); }} />}
           {tab === 'progress' && <Progress progress={progress} syncing={syncing} onSync={() => { void syncNow(); }}
             onReviewMissed={attempt => { setResult(attempt); changeTab('learn', 'lesson-review'); }}
             onRemove={id => { void update(value => ({ ...value, offline: value.offline.filter(item => courseLessonId(item) !== id) })); }} />}

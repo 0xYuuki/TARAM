@@ -6,7 +6,6 @@ import { SourceLinks } from './Dictionary';
 import { NAGA_MEETING } from './guidedProgress';
 import { useText } from './languageContext';
 import { TUTOR_GUIDE_IDS } from './progress';
-import { ReferenceAudio } from './ReferenceAudio';
 import { cardMeaning, requestCorpus } from './reviewedCorpus';
 import { matchReply, replyWords } from './roleplayMatcher';
 import { API_URL } from './sync';
@@ -306,7 +305,7 @@ function Pronunciation({ card }) {
   );
 }
 
-function Review({ cards, onReview, showTitle = true, lessonReview = false }) {
+function Review({ cards, onReview, lessonReview = false }) {
   const t = useText();
   const [revealedId, setRevealedId] = useState(null);
   const card = cards.find(item => item.id === revealedId) ?? cards[0];
@@ -319,7 +318,6 @@ function Review({ cards, onReview, showTitle = true, lessonReview = false }) {
 
   return (
     <View style={styles.card}>
-      {showTitle && <View style={styles.row}><Icon name="repeat" color={palette.accent} /><Text style={styles.strong}>{t('wordReview')}</Text></View>}
       {card ? <>
         <Text style={styles.body}>{t(lessonReview ? 'lessonReviewPrompt' : 'reviewsDue', { count: cards.length, meaning: cardMeaning(t, card) })}</Text>
         {card.validationStatus === 'pending' && <Text style={styles.caption}>{t('importedPrototype')}</Text>}
@@ -338,39 +336,6 @@ function Review({ cards, onReview, showTitle = true, lessonReview = false }) {
   );
 }
 
-function Listening() {
-  const t = useText();
-  const [offset, setOffset] = useState(0);
-  const [result, setResult] = useState(null);
-
-  useEffect(() => {
-    if (!API_URL) return;
-    let active = true;
-    requestCorpus(`/v1/corpus/listening?offset=${offset}`).then(data => {
-      if (active) setResult({ ...data, offset });
-    }).catch(() => { if (active) setResult({ offset, error: true }); });
-    return () => { active = false; };
-  }, [offset]);
-
-  if (!result || (!result.clip && offset === 0)) return null;
-  const clip = result.offset === offset ? result.clip : null;
-  return (
-    <View style={styles.card}>
-      <Heading title={t('listeningPractice')} />
-      {clip && <>
-        <Text style={styles.body}>{t('listeningPrompt', { prompt: clip.prompt })}</Text>
-        <ReferenceAudio key={clip.id} uri={`${API_URL}${clip.audioPath}?clarity=1`} stream />
-        <SourceLinks sources={clip.sources} />
-      </>}
-      {!clip && <Text style={styles.caption}>{t(result.offset === offset ? 'audioError' : 'loading')}</Text>}
-      <View style={screen.chips}>
-        <Button kind="secondary" disabled={offset === 0} onPress={() => setOffset(offset - 1)}>{t('listeningPrevious')}</Button>
-        <Button kind="secondary" disabled={!clip || offset + 1 >= result.total} onPress={() => setOffset(offset + 1)}>{t('listeningNext')}</Button>
-      </View>
-    </View>
-  );
-}
-
 export function ReviewSession({ cards, onReview, onBack, lessonReview = false }) {
   const t = useText();
   return <>
@@ -379,12 +344,12 @@ export function ReviewSession({ cards, onReview, onBack, lessonReview = false })
       <View style={styles.rowText}><Heading title={t(lessonReview ? 'reviewMissed' : 'wordReview')} /></View>
       <PronunciationSpeed />
     </View>
-    <Review cards={cards} onReview={onReview} showTitle={false} lessonReview={lessonReview} />
+    <Review cards={cards} onReview={onReview} lessonReview={lessonReview} />
     {lessonReview && cards.length === 0 && <Button onPress={onBack}>{t('backToLessonResult')}</Button>}
   </>;
 }
 
-export function Practice({ track, card, due, onReview, guideId, onGuideChange }) {
+export function Practice({ track, card, guideId, onGuideChange }) {
   const t = useText();
   return (
     <>
@@ -393,8 +358,6 @@ export function Practice({ track, card, due, onReview, guideId, onGuideChange })
         <PronunciationSpeed />
       </View>
       <Tutor key={track.id} track={track} guideId={guideId} onGuideChange={onGuideChange} />
-      <Review cards={due} onReview={onReview} />
-      <Listening />
       <Pronunciation key={card.id} card={card} />
     </>
   );

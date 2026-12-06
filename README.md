@@ -57,16 +57,18 @@ The server uses SQLite by default. Set `TARAM_DATABASE_URL` to a PostgreSQL conn
 
 ## Corpus and tutor
 
-`src/corpus.js` contains offline starter fixtures with draft status. Reviewed imports appear in the dictionary and curated lessons when the backend is configured. Learners can record and play back practice on the device, and can separately choose to send a take for transcription when Whisper is enabled.
+`src/corpus.js` contains offline starter fixtures with draft status. Reviewed imports appear in the dictionary and curated lessons when the backend is configured. In the guided lesson, learners can choose to send a take for transcription when Whisper is enabled.
 
 The shared Central Bikol vocabulary in `src/vocabulary.js` uses the everyday spellings shown in the app and retains stress-marked source forms as search aliases. The references are Malcolm W. Mintz’s [Bikol Dictionary](https://doi.org/10.1515/9780824878917) and Jason William Lobel’s [Central Bikol (Naga) forms for cat and dog](https://zorc.net/RDzorc/BIKOL/AngryRegister-Bikol%5BLobel-2005%5D.pdf). Each entry remains a draft until local speakers check its use in the selected track.
 
 `src/tutor.js` implements the offline sample tutor. It matches phrases and aliases, ranks meanings, and asks for clarification when candidates are close. `server/rag.py` retrieves approved entries from the database, ranks supporting passages, and returns cited answers. The fallback tutor labels its results as samples.
 
-**Ask TARAM** in Practice keeps the current conversation in memory. Type a message or, with Whisper enabled, tap the microphone, stop, and choose **Transcribe recording**. Edit the recognized text before sending it. TARAM uploads the temporary clip only when you choose to transcribe, and produces the reply from the submitted text.
+**Ask TARAM** in Practice keeps the current conversation in memory. Type a message or, with Whisper enabled, tap the microphone and speak. After a pause of about 1.5 seconds or a tap on Stop, the server transcribes the temporary clip, then the chat shows what TARAM heard and replies automatically. Greeting someone can lead to a check-in and an introduction.
+
+For a phrase with a stored recording, Ask TARAM compares the sounds and pace against that recording. You can listen and select **Practice this phrase** to use it as the next voice target. The feedback describes similarity to one recording. It has no validation as a Bikol pronunciation grade. The server never uses synthesized speech as a reference.
 
 The chat also teaches three phrases from **Meeting someone in Naga**. Its lesson lookup ranks the original phrase, known aliases, and phrases inside supported translation requests. Ask for an example after discussing a lesson phrase, or tap **Show example**. **Try it** uses the guided lesson's reply matcher and shows feedback on the typed reply. Unsupported questions fall through to the existing corpus and sample lookup.
 
 The tutor API accepts `lesson_help: true` to enable this lesson lookup and `context_card_id` to ask for a follow-up on a previously returned card. `server/test_corpus.py` covers direct questions, English, Tagalog and Bikol query forms, unsupported questions, and missing context. For capstone evaluation, compare against commit `7dfbf48` using a separate question set labeled by fluent speakers. Measure answer and clarification accuracy, whether the displayed source supports the answer, and response time.
 
-Pilot accounts, a staff review portal, and pronunciation scoring are future milestones. Language experts currently review candidates through a local administration CLI.
+Pilot accounts, a staff review portal, and validated pronunciation scoring are future milestones. Language experts currently review candidates through a local administration CLI.

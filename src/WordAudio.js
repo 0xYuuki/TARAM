@@ -24,7 +24,7 @@ export function WordAudioProvider({ children }) {
     else setStatus(previous => previous?.id === playback.id ? { ...previous, state: 'ready', audible: false } : previous);
   }, []);
 
-  const toggle = useCallback((id, text, uri, tutorSpeech) => {
+  const toggle = useCallback((id, text, uri, tutorSpeech, reference) => {
     const cancelling = current.current?.id === id;
     release();
     if (cancelling) return;
@@ -37,7 +37,8 @@ export function WordAudioProvider({ children }) {
 
     const playback = { id };
     current.current = playback;
-    setStatus({ id, state: 'loading', playback, tutorSpeech, audible: false, source: uri ? { kind: 'recorded' } : null });
+    const source = reference ?? (uri ? { kind: 'recorded' } : null);
+    setStatus({ id, state: 'loading', playback, tutorSpeech, audible: false, source });
     if (!uri) {
       requestCorpus(`/v1/speech/pronunciation/source${query}`).then(source => {
         setStatus(previous => previous?.playback === playback ? { ...previous, source } : previous);
@@ -108,7 +109,7 @@ export function PronunciationSpeed() {
   </Pressable>;
 }
 
-export function WordAudio({ text, uri, disabled = false, tutorSpeech = false }) {
+export function WordAudio({ text, uri, disabled = false, tutorSpeech = false, reference }) {
   const t = useText();
   const id = useId();
   const { status, toggle, release } = useContext(Context);
@@ -123,7 +124,7 @@ export function WordAudio({ text, uri, disabled = false, tutorSpeech = false }) 
   return (
     <View>
       <Pressable accessibilityRole="button" accessibilityLabel={t(loading || playing ? 'stopWordAudio' : 'playWordAudio', { word: text })}
-        accessibilityState={{ busy: loading, disabled }} disabled={disabled} onPress={() => toggle(id, text, uri, tutorSpeech)}
+        accessibilityState={{ busy: loading, disabled }} disabled={disabled} onPress={() => toggle(id, text, uri, tutorSpeech, reference)}
         style={({ pressed }) => [styles.iconButton, screen.control, (loading || playing) && styles.selected,
           disabled && styles.disabled, pressed && styles.pressed]}>
         {loading ? <ActivityIndicator size="small" color={palette.accent} />

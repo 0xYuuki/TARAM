@@ -1,12 +1,11 @@
 import { CORPUS } from './corpus.js';
 import { NAGA_MEETING } from './guidedProgress.js';
-import { replyWords } from './roleplayMatcher.js';
+import { matchReply, replyWords } from './roleplayMatcher.js';
 import { createTutor } from './tutor.js';
 
 const tutor = createTutor(CORPUS, { includeDrafts: true });
 const exampleRequests = new Set(NAGA_MEETING.tutor.exampleRequests.map(text => replyWords(text).join(' ')));
-const checkIn = replyWords(NAGA_MEETING.listening.prompt).join(' ');
-const checkInReply = NAGA_MEETING.turns.find(turn => turn.prompt === NAGA_MEETING.listening.prompt)?.cardId;
+const [greeting, introduction, checkIn] = NAGA_MEETING.turns;
 
 export const lessonCards = new Map(NAGA_MEETING.cards.map(card => [card.id, card]));
 
@@ -14,15 +13,26 @@ export function resolveTutorConcept(conceptId, trackId) {
   return tutor.resolveConcept(conceptId, trackId);
 }
 
-export async function replyToTutorMessage({ message, trackId, scenario, contextCardId, lookup }) {
+export async function replyToTutorMessage({ message, trackId, scenario, contextCardId, question, lookup }) {
   const words = replyWords(message).join(' ');
   if (exampleRequests.has(words)) {
     return lessonCards.has(contextCardId)
       ? { kind: 'guided_answer', cardId: contextCardId, example: true }
       : { kind: 'guided_context_needed' };
   }
-  if (trackId === NAGA_MEETING.trackId && words === checkIn && lessonCards.has(checkInReply)) {
-    return { kind: 'guided_answer', cardId: checkInReply };
+  if (trackId === NAGA_MEETING.trackId) {
+    if (words === replyWords(checkIn.prompt).join(' ')) {
+      return { kind: 'guided_answer', cardId: checkIn.cardId, question: checkIn.prompt };
+    }
+    if (question === checkIn.prompt && matchReply(checkIn, message) === 'next') {
+      return { kind: 'conversation', expression: 'Mabalos!', question: introduction.prompt };
+    }
+    if (question === introduction.prompt && matchReply(introduction, message) === 'next') {
+      return { kind: 'conversation', expression: 'Mabalos!', complete: true };
+    }
+    if (greeting.patterns.includes(words)) {
+      return { kind: 'guided_answer', cardId: greeting.cardId, question: checkIn.prompt };
+    }
   }
 
   const fallback = tutor.ask(message, trackId, scenario);

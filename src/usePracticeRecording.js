@@ -4,6 +4,8 @@ import { discardRecording, readRecording } from './recording';
 import { requestCorpus } from './reviewedCorpus';
 import { API_URL } from './sync';
 
+const meteredRecording = { ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true };
+
 export function useSpeechAvailable() {
   const [available, setAvailable] = useState(false);
   useEffect(() => {
@@ -17,8 +19,8 @@ export function useSpeechAvailable() {
   return available;
 }
 
-export function usePracticeRecording({ limitMs } = {}) {
-  const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+export function usePracticeRecording({ limitMs, silenceMs } = {}) {
+  const recorder = useAudioRecorder(silenceMs ? meteredRecording : RecordingPresets.HIGH_QUALITY);
   const [recording, setRecording] = useState(false);
   const [uri, setUri] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -30,12 +32,14 @@ export function usePracticeRecording({ limitMs } = {}) {
   const mounted = useRef(false);
   const operation = useRef(false);
   const timer = useRef(null);
+  const meter = useRef(null);
 
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
       clearTimeout(timer.current);
+      clearInterval(meter.current);
       if (active.current) {
         active.current = false;
         void Promise.resolve().then(() => recorder.stop()).then(() => {
@@ -56,6 +60,7 @@ export function usePracticeRecording({ limitMs } = {}) {
     try {
       if (active.current) {
         clearTimeout(timer.current);
+        clearInterval(meter.current);
         try {
           await recorder.stop();
           if (!mounted.current) {
@@ -98,6 +103,17 @@ export function usePracticeRecording({ limitMs } = {}) {
       if (limitMs) timer.current = setTimeout(() => {
         if (active.current) void toggleRecording();
       }, limitMs);
+      if (silenceMs) {
+        let lastAudible = null;
+        meter.current = setInterval(() => {
+          if (!active.current || operation.current) return;
+          const { metering } = recorder.getStatus();
+          if (!Number.isFinite(metering)) return;
+          const now = Date.now();
+          if (metering >= -44) lastAudible = now;
+          else if (lastAudible !== null && now - lastAudible >= silenceMs) void toggleRecording();
+        }, 100);
+      }
     } catch {
       if (mounted.current) setMessage('recordingUnavailable');
       if (!active.current) void setAudioModeAsync({ allowsRecording: false }).catch(() => {});
@@ -107,7 +123,7 @@ export function usePracticeRecording({ limitMs } = {}) {
     }
   }
 
-  async function recognize() {
+  async function recognizeTake(path) {
     if (!uri || operation.current || active.current) return null;
     operation.current = true;
     setTranscribing(true);
@@ -115,13 +131,13 @@ export function usePracticeRecording({ limitMs } = {}) {
     setTranscript(null);
     try {
       const body = await readRecording(uri, 6 * 1024 * 1024);
-      const result = await requestCorpus('/v1/speech/transcribe', {
+      const result = await requestCorpus(path, {
         method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body,
       }, 45000);
       if (typeof result.transcript !== 'string') throw new Error('Invalid transcript response');
       if (mounted.current) {
         setTranscript(result.transcript);
-        return result.transcript;
+        return result;
       }
     } catch {
       if (mounted.current) setMessage('speechError');
@@ -130,6 +146,15 @@ export function usePracticeRecording({ limitMs } = {}) {
       if (mounted.current) setTranscribing(false);
     }
     return null;
+  }
+
+  async function recognize() {
+    return (await recognizeTake('/v1/speech/transcribe'))?.transcript ?? null;
+  }
+
+  function recognizeWithFeedback(referenceText) {
+    const target = referenceText ? `&reference_text=${encodeURIComponent(referenceText)}` : '';
+    return recognizeTake(`/v1/speech/transcribe?feedback=true${target}`);
   }
 
   function clearTake() {
@@ -141,5 +166,5 @@ export function usePracticeRecording({ limitMs } = {}) {
     setMessage('');
   }
 
-  return { recording, uri, busy, message, transcribing, transcript, toggleRecording, recognize, clearTake };
+  return { recording, uri, busy, message, transcribing, transcript, toggleRecording, recognize, recognizeWithFeedback, clearTake };
 }

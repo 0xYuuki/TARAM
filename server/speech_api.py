@@ -1,8 +1,10 @@
 from threading import BoundedSemaphore
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from starlette.concurrency import run_in_threadpool
 
+from .pronunciation_feedback import pronunciation_feedback
 from .speech import MAX_AUDIO_BYTES, MODEL_ID, configured_model, decode_audio, transcribe
 
 
@@ -16,7 +18,8 @@ def status():
 
 
 @router.post('/transcribe')
-async def recognize(request: Request):
+async def recognize(request: Request, feedback: bool = False,
+                    reference_text: Annotated[str | None, Query(min_length=1, max_length=200)] = None):
     model = configured_model()
     if not model:
         raise HTTPException(503, 'Speech recognition is unavailable')
@@ -38,6 +41,9 @@ async def recognize(request: Request):
             text = await run_in_threadpool(transcribe, samples, model)
         except (OSError, RuntimeError, ImportError, ValueError) as error:
             raise HTTPException(503, 'Speech recognition could not run') from error
-        return {'transcript': text, 'language': 'bcl', 'model': MODEL_ID, 'task': 'transcription'}
+        result = {'transcript': text, 'language': 'bcl', 'model': MODEL_ID, 'task': 'transcription'}
+        if feedback and text:
+            result['feedback'] = await run_in_threadpool(pronunciation_feedback, samples, text, reference_text)
+        return result
     finally:
         inference.release()

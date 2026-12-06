@@ -147,7 +147,7 @@ def pronunciation_source(text: Annotated[str, Query(min_length=1, max_length=200
 
 
 @router.get('/pronunciation')
-def pronunciation(text: Annotated[str, Query(min_length=1, max_length=200)]):
+def pronunciation(text: Annotated[str, Query(min_length=1, max_length=200)], recorded_only: bool = False):
     text = ' '.join(text.split())
     target = recording_key(text)
     spoken = synthesis_text(text)
@@ -158,6 +158,8 @@ def pronunciation(text: Annotated[str, Query(min_length=1, max_length=200)]):
     if reference := reference_audio(target):
         audio, voice, _ = reference
         return Response(audio, media_type='audio/wav', headers={**headers, 'X-Taram-Voice': voice})
+    if recorded_only:
+        raise HTTPException(status_code=404, detail='Recorded reference unavailable')
 
     folder = tts_folder()
     if not folder:

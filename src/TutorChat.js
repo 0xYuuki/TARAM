@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SCENARIOS } from './corpus';
 import { SourceLinks } from './Dictionary';
@@ -65,6 +65,10 @@ function TutorAnswer({ answer, track, onAnswer, audioDisabled }) {
   return (
     <View style={screen.answer} accessibilityLiveRegion="polite">
       <Text style={styles.eyebrow}>TARAM</Text>
+      {answer.kind === 'conversation' && <View style={styles.row}>
+        <Text style={[screen.phrase, styles.rowText]}>{answer.expression}</Text>
+        <WordAudio text={answer.expression} tutorSpeech disabled={audioDisabled} />
+      </View>}
       {answer.kind === 'guided_answer' && <LessonTutorAnswer key={answer.cardId} card={lessonCards.get(answer.cardId)}
         audioDisabled={audioDisabled} showExample={showLessonExample} onExample={() => setShowLessonExample(value => !value)} />}
       {answer.kind === 'guided_context_needed' && <Text style={styles.body}>{t('tutorChoosePhraseFirst')}</Text>}
@@ -116,13 +120,43 @@ function TutorAnswer({ answer, track, onAnswer, audioDisabled }) {
         track: track.name, meaning: t(`concept.${answer.concept.id}`),
       })}</Text>}
       {answer.kind === 'unsupported' && <Text style={styles.body}>{t('tutorUnsupported')}</Text>}
+      {answer.kind === 'conversation_retry' && <Text style={styles.body}>{t('voiceTryReference')}</Text>}
+      {answer.question && <View style={styles.row}>
+        <Text style={[styles.strong, styles.rowText]}>{answer.question}</Text>
+        <WordAudio text={answer.question} tutorSpeech disabled={audioDisabled} />
+      </View>}
+      {answer.complete && <Text style={styles.body}>{t('tutorConversationComplete')}</Text>}
     </View>
   );
 }
 
+const feedbackLabels = {
+  close: 'voiceClose', different: 'voiceDifferent', words_differ: 'voiceWordsDiffer',
+  inconclusive: 'voiceInconclusive', no_reference: 'voiceNoReference', unavailable: 'voiceFeedbackUnavailable',
+};
+const paceLabels = { slower: 'voiceSlower', faster: 'voiceFaster' };
+
+function VoiceFeedback({ feedback, disabled, onPractice }) {
+  const t = useText();
+  const { status, referenceText, source, pace } = feedback;
+  const audio = referenceText && `${API_URL}/v1/speech/pronunciation?recorded_only=true&text=${encodeURIComponent(referenceText)}`;
+  return <View style={screen.feedback} accessibilityLiveRegion="polite">
+    <Text style={styles.eyebrow}>{t('voiceFeedback')}</Text>
+    <Text style={styles.body}>{t(feedbackLabels[status] ?? 'voiceFeedbackUnavailable')}</Text>
+    {paceLabels[pace] && <Text style={styles.caption}>{t(paceLabels[pace])}</Text>}
+    {audio && <>
+      <View style={styles.row}>
+        <Text style={[styles.strong, styles.rowText]}>{t('voiceReference', { phrase: referenceText })}</Text>
+        <WordAudio text={referenceText} uri={audio} reference={source} disabled={disabled} />
+      </View>
+      <Button kind="secondary" disabled={disabled} onPress={() => onPractice(referenceText)}>{t('voicePracticeAgain')}</Button>
+    </>}
+  </View>;
+}
+
 export function TutorChat({ track, guideId, onGuideChange }) {
   const t = useText();
-  const voice = usePracticeRecording({ limitMs: 25000 });
+  const voice = usePracticeRecording({ limitMs: 25000, silenceMs: 1500 });
   const speechAvailable = useSpeechAvailable();
   const stopWordAudio = useStopWordAudio();
   const activeGuideId = availableGuideIds.includes(guideId) ? guideId : availableGuideIds[0];
@@ -131,11 +165,12 @@ export function TutorChat({ track, guideId, onGuideChange }) {
   const [scenario, setScenario] = useState('general');
   const [example, setExample] = useState(null);
   const [tools, setTools] = useState(null);
-  const [fromSpeech, setFromSpeech] = useState(false);
+  const [referenceText, setReferenceText] = useState(null);
   const revision = useRef(0);
   const sending = useRef(false);
   const scrollOnResize = useRef(false);
   const conversation = useRef(null);
+  const handledUri = useRef(null);
   const recording = voice.recording;
   const voiceBusy = voice.busy || voice.recording || voice.transcribing;
   const latestReply = turns.at(-1)?.reply;
@@ -155,20 +190,21 @@ export function TutorChat({ track, guideId, onGuideChange }) {
     setTurns(previous => previous.map(turn => turn.id === id ? { ...turn, reply } : turn));
   }
 
-  async function send(value = draft) {
+  async function send(value = draft, feedback = null) {
     const message = value.trim().slice(0, maxMessageLength);
-    if (!message || sending.current || voiceBusy) return;
+    if (!message || sending.current || (!feedback && voiceBusy)) return;
 
     sending.current = true;
     const id = ++revision.current;
     const contextCardId = latestReply?.kind === 'guided_answer' ? latestReply.cardId : null;
     scrollOnResize.current = true;
-    setTurns(previous => [...previous.slice(-23), { id, message, reply: null }]);
-    setDraft('');
-    setFromSpeech(false);
+    setTurns(previous => [...previous.slice(-23), { id, message, reply: null, feedback }]);
+    if (!feedback) setDraft('');
     setTools(null);
     try {
-      const reply = await replyToTutorMessage({ message, trackId: track.id, scenario, contextCardId, lookup });
+      const reply = feedback?.status === 'words_differ'
+        ? { kind: 'conversation_retry', question: latestReply?.question }
+        : await replyToTutorMessage({ message, trackId: track.id, scenario, contextCardId, question: latestReply?.question, lookup });
       if (revision.current === id) {
         scrollOnResize.current = true;
         replaceReply(id, reply);
@@ -181,12 +217,21 @@ export function TutorChat({ track, guideId, onGuideChange }) {
   }
 
   async function transcribe() {
-    const text = (await voice.recognize())?.trim().slice(0, maxMessageLength);
+    const result = await voice.recognizeWithFeedback(referenceText);
+    const text = result?.transcript.trim();
     if (!text) return;
-    setDraft(text);
-    setFromSpeech(true);
+    if (result.feedback?.status !== 'words_differ') setReferenceText(null);
     voice.clearTake();
+    await send(text, result.feedback ?? { status: 'unavailable' });
   }
+
+  const transcribeOnStop = useEffectEvent(transcribe);
+  useEffect(() => {
+    if (!voice.uri) handledUri.current = null;
+    if (!voice.uri || voiceBusy || handledUri.current === voice.uri) return;
+    handledUri.current = voice.uri;
+    void transcribeOnStop();
+  }, [voice.uri, voiceBusy]);
 
   return (
     <View style={screen.tutor}>
@@ -212,11 +257,12 @@ export function TutorChat({ track, guideId, onGuideChange }) {
             scrollOnResize.current = false;
             conversation.current?.scrollToEnd({ animated: false });
           }}>
-          {turns.map(({ id, message, reply }) => <View key={id} style={screen.messages}>
+          {turns.map(({ id, message, reply, feedback }) => <View key={id} style={screen.messages}>
             <View style={screen.message}>
-              <Text style={styles.eyebrow}>{t('tutorYou')}</Text>
+              <Text style={styles.eyebrow}>{t(feedback ? 'tutorYouVoice' : 'tutorYou')}</Text>
               <Text style={screen.messageText}>{message}</Text>
             </View>
+            {feedback && <VoiceFeedback feedback={feedback} disabled={waiting || voiceBusy} onPractice={setReferenceText} />}
             {reply ? <TutorAnswer answer={reply} track={track} audioDisabled={voiceBusy}
               onAnswer={value => replaceReply(id, value)} />
               : <Text style={styles.caption} accessibilityLiveRegion="polite">{t('tutorReplyPending')}</Text>}
@@ -248,6 +294,10 @@ export function TutorChat({ track, guideId, onGuideChange }) {
           {example && <Button kind="secondary" disabled={waiting || voiceBusy}
             onPress={() => void send(example)}>{t('tutorWritingExample')}</Button>}
         </View>}
+        {referenceText && <View style={styles.row}>
+          <Text style={[styles.strong, styles.rowText]}>{t('voicePracticeTarget', { phrase: referenceText })}</Text>
+          <IconButton icon="x" label={t('voiceClearTarget')} disabled={waiting || voiceBusy} onPress={() => setReferenceText(null)} />
+        </View>}
         <View style={styles.row}>
           <TextInput accessibilityLabel={t('tutorInput')} value={draft} onChangeText={setDraft}
             editable={!voiceBusy} multiline submitBehavior="submit" onSubmitEditing={() => void send()}
@@ -260,17 +310,14 @@ export function TutorChat({ track, guideId, onGuideChange }) {
             onPress={() => void send()} />
         </View>
         {!speechAvailable && <Text style={styles.caption}>{t('tutorVoiceUnavailable')}</Text>}
+        {speechAvailable && !recording && !voice.transcribing && <Text style={styles.caption}>{t('voiceAutoProcess')}</Text>}
         {recording && <Text style={styles.status} accessibilityLiveRegion="polite">{t('tutorRecording')}</Text>}
-        {voice.uri && !recording && <>
-          <Text style={styles.caption}>{t('speechConsent')}</Text>
-          <Button kind="secondary" icon="file-text" disabled={waiting || voiceBusy} onPress={() => void transcribe()}>
-            {t(voice.transcribing ? 'transcribing' : 'transcribe')}
-          </Button>
-        </>}
-        {fromSpeech && <Text style={styles.caption}>{t('guidedConfirmTranscript')}</Text>}
+        {voice.transcribing && <Text style={styles.status} accessibilityLiveRegion="polite">{t('transcribing')}</Text>}
         {voice.transcript !== null && !voice.transcript.trim() &&
           <Text style={styles.status} accessibilityLiveRegion="polite">{t('speechEmpty')}</Text>}
         {voice.message && <Text style={styles.status} accessibilityLiveRegion="polite">{t(voice.message)}</Text>}
+        {voice.uri && voice.message === 'speechError' && <Button kind="secondary" disabled={waiting || voiceBusy}
+          onPress={() => void transcribe()}>{t('retry')}</Button>}
       </View>
     </View>
   );
@@ -285,6 +332,7 @@ const screen = StyleSheet.create({
     backgroundColor: palette.tint, borderWidth: 1, borderColor: palette.line },
   messageText: { color: palette.ink, fontSize: 16, lineHeight: 21 },
   answer: { backgroundColor: palette.canvas, borderWidth: 1, borderColor: palette.line, padding: 13, borderRadius: 13, gap: 8 },
+  feedback: { backgroundColor: palette.tint, borderRadius: 13, padding: 12, gap: 8 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7 },
   chip: { minHeight: 44, borderWidth: 1, borderColor: palette.line, borderRadius: 12, paddingHorizontal: 11, justifyContent: 'center' },
   disclosure: { minHeight: 44, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 4 },

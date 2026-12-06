@@ -18,7 +18,8 @@ from .db import connect
 from .main import app
 from .pronunciation_api import recording_key, reference_filename
 from .pronunciation_audio import speech_wav
-from .speech import error_counts
+from .pronunciation_feedback import frames_for_comparison, pronunciation_feedback
+from .speech import RATE, error_counts
 
 
 def smol(meaning, *targets, code='bik'):
@@ -262,6 +263,40 @@ class CorpusTest(unittest.TestCase):
         self.assertEqual(self.client.post('/v1/speech/transcribe').status_code, 503)
         self.assertEqual(error_counts('SARO, duwá!', 'saro duwa\u0301'), (0, 2, 0, 9))
         self.assertEqual(error_counts('saro', 'taro'), (1, 1, 1, 4))
+
+    def test_optional_voice_feedback_never_uses_synthesized_audio(self):
+        with patch('server.speech_api.configured_model', return_value='test'), \
+                patch('server.speech_api.decode_audio', return_value=object()), \
+                patch('server.speech_api.transcribe', return_value='Kumusta ka?'), \
+                patch('server.pronunciation_feedback.reference_audio', return_value=None), \
+                patch('server.pronunciation_api.synthesize') as synthesize:
+            endpoint = '/v1/speech/transcribe'
+            recording = {'content': b'audio', 'headers': {'Content-Type': 'audio/wav'}}
+            self.assertNotIn('feedback', self.client.post(endpoint, **recording).json())
+            result = self.client.post(endpoint, params={'feedback': True}, **recording)
+            self.assertEqual(result.json()['feedback'], {'status': 'no_reference'})
+            result = self.client.get('/v1/speech/pronunciation', params={'text': 'Kumusta ka?', 'recorded_only': True})
+            self.assertEqual(result.status_code, 404)
+            synthesize.assert_not_called()
+
+    @unittest.skipUnless(importlib.util.find_spec('numpy'), 'Speech dependencies are optional')
+    def test_speech_feedback_compares_audio_and_reports_uncertainty(self):
+        import numpy as np
+
+        # Distinct spectral shapes over time make a deterministic audio fixture.
+        t = np.arange(RATE // 4) / RATE
+        reference = np.concatenate([0.1 * np.sin(2 * np.pi * f * t) for f in (450, 960, 1800, 2900)])
+        altered = np.concatenate([0.1 * np.sin(2 * np.pi * f * t) for f in (2900, 1800, 960, 450)])
+        source = {'kind': 'recorded', 'source': 'PLD'}
+        with patch('server.pronunciation_feedback.reference_audio', return_value=(b'clip', 'pld', source)), \
+                patch('server.pronunciation_feedback.reference_frames', return_value=frames_for_comparison(reference)):
+            quiet = np.pad(reference * 0.1, (RATE // 2, RATE))
+            self.assertEqual(pronunciation_feedback(quiet, 'Kumusta ka?'), {
+                'referenceText': 'Kumusta ka?', 'source': source, 'status': 'close', 'pace': 'similar',
+            })
+            self.assertNotEqual(pronunciation_feedback(altered, 'Kumusta ka?')['status'], 'close')
+            self.assertEqual(pronunciation_feedback(np.zeros(RATE), 'Kumusta ka?')['status'], 'inconclusive')
+            self.assertEqual(pronunciation_feedback(reference, 'Marhay', 'Kumusta ka?')['status'], 'words_differ')
 
     def test_guided_tutor_matches_lesson_phrases_and_context_for_examples(self):
         # Tutor examples use an actual card in the bundled lesson, never client-supplied text.

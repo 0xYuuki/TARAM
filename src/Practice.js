@@ -19,6 +19,7 @@ const tutor = createTutor(CORPUS, { includeDrafts: true });
 const prompts = ['promptMorning', 'promptIntroduce', 'promptWell', 'promptExcuse', 'promptMarket'];
 const lessonCards = new Map(NAGA_MEETING.cards.map(card => [card.id, card]));
 const exampleRequests = new Set(NAGA_MEETING.tutor.exampleRequests.map(text => replyWords(text).join(' ')));
+const availableGuideIds = TUTOR_GUIDE_IDS.slice(0, 1);
 
 function LessonTutorAnswer({ card, showExample, onExample }) {
   const t = useText();
@@ -60,6 +61,7 @@ function LessonTutorAnswer({ card, showExample, onExample }) {
 
 function Tutor({ track, guideId, onGuideChange }) {
   const t = useText();
+  const activeGuideId = availableGuideIds.includes(guideId) ? guideId : availableGuideIds[0];
   const [query, setQuery] = useState('');
   const [scenario, setScenario] = useState('general');
   const [answer, setAnswer] = useState(null);
@@ -147,10 +149,10 @@ function Tutor({ track, guideId, onGuideChange }) {
   return (
     <View style={screen.tutor}>
       <View style={screen.guide}>
-        <TutorGuide guideId={guideId} />
-        <View style={screen.guideChoices}>
-          {TUTOR_GUIDE_IDS.map((id, index) => {
-            const selected = id === guideId;
+        <TutorGuide guideId={activeGuideId} />
+        {availableGuideIds.length > 1 && <View style={screen.guideChoices}>
+          {availableGuideIds.map((id, index) => {
+            const selected = id === activeGuideId;
             return (
               <Pressable key={id} accessibilityRole="radio" aria-checked={selected}
                 onPress={() => { if (!selected) onGuideChange(id); }}
@@ -159,7 +161,7 @@ function Tutor({ track, guideId, onGuideChange }) {
               </Pressable>
             );
           })}
-        </View>
+        </View>}
       </View>
       <View style={styles.card}>
         {!answer && !pending && <Text style={styles.body}>{t('tutorWelcome')}</Text>}

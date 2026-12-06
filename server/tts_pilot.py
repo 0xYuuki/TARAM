@@ -88,10 +88,9 @@ def load_screening_voice(folder):
     return processor, model, device, dtype
 
 
-def screen_clip(path, reference, voice):
+def read_quality_audio(path):
     import numpy as np
     import soundfile as sf
-    import torch
     from scipy.signal import resample_poly
     try:
         samples, rate = sf.read(path, dtype='float32')
@@ -109,6 +108,15 @@ def screen_clip(path, reference, voice):
     if rate != RATE:
         factor = gcd(rate, RATE)
         samples = resample_poly(samples, RATE // factor, rate // factor).astype('float32')
+    return samples, ''
+
+
+def screen_clip(path, reference, voice):
+    import torch
+
+    samples, reason = read_quality_audio(path)
+    if samples is None:
+        return None, reason
     processor, model, device, dtype = voice
     features = processor(samples, sampling_rate=RATE, return_tensors='pt', return_attention_mask=True)
     with torch.inference_mode():

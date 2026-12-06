@@ -6,7 +6,7 @@ pilot="$PWD/local-data/tts-pilot"
 trainer="$pilot/upstream/finetune-hf-vits"
 python="$pilot/train-venv/bin/python"
 base="$PWD/models/mms-tts-bcl"
-run="$pilot/run-01"
+run=${TARAM_TTS_RUN_DIR:-"$pilot/run-01"}
 steps=${1:-120}
 name=${2:-candidate}
 

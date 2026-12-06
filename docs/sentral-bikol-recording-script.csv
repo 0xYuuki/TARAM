@@ -1,0 +1,93 @@
+id,split,category,text,meaning_or_cue
+BK001,train,Greetings,Marhay na aga.,Good morning.
+BK002,train,Greetings,Marhay na hapon.,Good afternoon.
+BK003,train,Greetings,Marhay na banggi.,Good evening.
+BK004,train,Greetings,Kumusta ka?,How are you?
+BK005,train,Greetings,"Marhay man, mabalos.","I’m well, thanks."
+BK006,train,Greetings,Dios mabalos.,Thank you.
+BK007,train,Greetings,Pasensya na po.,Sorry or excuse me.
+BK008,train,Introductions,Ano an ngaran mo?,What is your name?
+BK009,train,Introductions,Ako si Maya.,I’m Maya. Use this fictional name.
+BK010,validation,Greetings,"Marhay na aga, Maya!",Good morning Maya.
+BK011,train,People,tawo,person
+BK012,train,People,aki,child
+BK013,train,People,tugang,sibling
+BK014,train,People,ina,mother
+BK015,validation,People,ama,father
+BK016,train,Animals,ayam,dog
+BK017,train,Animals,ikos,cat
+BK018,train,Home,harong,house
+BK019,train,Home,lyabe,key
+BK020,validation,Home,pinto,door
+BK021,train,Food and drink,tubig,water
+BK022,train,Food and drink,maluto,cooked rice
+BK023,train,Food and drink,sira,fish
+BK024,train,Food and drink,sabaw,broth
+BK025,validation,Food and drink,tinapay,bread
+BK026,train,Numbers,saro,one
+BK027,train,Numbers,duwa,two
+BK028,train,Numbers,tolo,three
+BK029,train,Numbers,apat,four
+BK030,train,Numbers,lima,five
+BK031,validation,Numbers,anom,six
+BK032,train,Everyday words,iyo,yes
+BK033,train,Everyday words,dai,no or not
+BK034,train,Everyday words,igwa,there is or have
+BK035,train,Everyday words,an,article or marker
+BK036,validation,Questions,Hain an merkado?,Where is the market?
+BK037,train,Everyday words,tabi,polite marker
+BK038,train,Everyday words,ngaran,name
+BK039,train,Everyday words,ini,this
+BK040,train,Everyday words,iyan,that
+BK041,train,Places,digdi,here
+BK042,train,Places,duman,there
+BK043,validation,Places,harani,near
+BK044,train,Time,ngonyan,now
+BK045,train,Time,aga,morning
+BK046,train,Time,hapon,afternoon
+BK047,train,Time,banggi,night
+BK048,train,Questions,ano,what
+BK049,train,Questions,sisay,who
+BK050,train,Questions,hain,where
+BK051,validation,Questions,nuarin,when
+BK052,train,Questions,pano,how
+BK053,train,Questions,taano,why
+BK054,train,Questions,pira,how much or how many
+BK055,train,Actions,kaon,eat
+BK056,train,Actions,inom,drink
+BK057,train,Actions,lakaw,walk or go
+BK058,train,Actions,langoy,swim
+BK059,validation,Actions,basa,read
+BK060,train,Food and drink,gatas,milk
+BK061,train,Food and drink,kape,coffee
+BK062,train,Food and drink,asin,salt
+BK063,train,Numbers,pito,seven
+BK064,train,Numbers,walo,eight
+BK065,train,Numbers,siyam,nine
+BK066,train,Numbers,sampulo,ten
+BK067,train,Introductions,An ngaran ko si Maya.,My name is Maya.
+BK068,train,Greetings,Marhay na aga tabi.,A polite good morning.
+BK069,train,Greetings,Mabalos tabi.,A polite thank you.
+BK070,validation,Introductions,Kumusta po kamo?,Polite how-are-you.
+BK071,train,Home,Dakula an harong.,The house is big.
+BK072,train,People and pets,Naglalangoy an sira.,The fish is swimming.
+BK073,train,Food and drink,Mainit an kape.,The coffee is hot.
+BK074,train,Food and drink,Malipot an tubig.,The water is cold.
+BK075,train,Numbers,Duwa an ayam.,There are two dogs.
+BK076,train,Numbers,Tolo an ikos.,There are three cats.
+BK077,train,Questions,Hain an lyabe?,Where is the key?
+BK078,validation,Questions,Pira an gatas?,How much is the milk?
+BK079,train,Home,Digdi an lyabe.,The key is here.
+BK080,train,Food and drink,Igwa nin tubig.,There is water.
+BK081,test,Greetings,Marhay na banggi tabi.,A polite good evening.
+BK082,test,Introductions,"Marhay na aga. Ako si Maya.",Good morning. I’m Maya.
+BK083,test,Greetings,"Kumusta ka? Marhay man, mabalos.","How are you? I’m well, thanks."
+BK084,test,Questions,Hain an harong?,Where is the house?
+BK085,test,Questions,Pira an tinapay?,How much is the bread?
+BK086,test,Food and drink,Mainit an sabaw.,The broth is hot.
+BK087,test,People and pets,Dakula an ayam.,The dog is big.
+BK088,test,People and pets,Saro an ikos.,There is one cat.
+BK089,test,Numbers,Apat an sira.,There are four fish.
+BK090,test,Places,Harani an merkado.,The market is near.
+BK091,test,Home,Digdi an tubig.,The water is here.
+BK092,test,Food and drink,Igwa nin gatas.,There is milk.

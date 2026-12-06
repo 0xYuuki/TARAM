@@ -149,6 +149,36 @@ Run `python -m server.tts_pilot prepare --output local-data/tts-pilot/run-01 --a
 
 Run `bash scripts/run-tts-pilot.sh 6 smoke` on the local GPU before running `bash scripts/run-tts-pilot.sh 120 candidate`. Generate the blind listening page with `python -m server.tts_pilot review --items local-data/tts-pilot/run-01/evaluation.json --baseline models/mms-tts-bcl --candidate local-data/tts-pilot/run-01/candidate --output local-data/tts-pilot/run-01/listening`. Open `listening/index.html`, and keep the answer key separate from reviewers. Have two fluent Sentral Bikol listeners score the pairs independently. Only point `TARAM_TTS_MODEL_DIR` at the candidate if both prefer it overall and it introduces no new pronunciation errors in the beginner phrases.
 
+### Record new Sentral Bikol training clips
+
+Use the [92-line recording script](sentral-bikol-recording-script.csv) as a starter for the Naga course. Ask a fluent speaker to check local wording and stress before recording. The English column is a cue for the speaker. Only the Bikol line belongs in the audio. Use one speaker who agrees to this use of their voice, keep the same mic distance in a quiet room, and leave a short pause at both ends of each take. Use the fictional names in the script and keep recordings local. [Voice recording guidelines](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/record-custom-voice-samples)
+
+From the Linux project root, initialize the local session and record a practice take. The microphone workflow uses FFmpeg and the default PulseAudio input.
+
+```bash
+source local-data/tts-pilot/venv/bin/activate
+python -m server.tts_recordings init
+python -m server.tts_recordings record --id BK001
+```
+
+Edit `local-data/tts-recordings/prompts.csv` if the speaker corrects a line. For the recorder, press **Enter** to start, **q** after the final pause, and **y** after checking the replay. Choose **r** to retake it or **s** to skip. `python -m server.tts_recordings record --limit 10` offers the next ten missing lines. To use a different microphone, get its source name with `pactl list short sources` and pass it as `--device SOURCE`. If you record in an audio editor instead, export one mono WAV per line to `local-data/tts-recordings/wav`, using names such as `BK001.wav`.
+
+Start by recording through `BK036`. This includes 30 training lines and six validation lines. The importer checks recorded takes for silence, clipping, duplicate audio, and audio format, then converts accepted takes to 16 kHz mono WAV and matches files to the Bikol text by ID. Listen for any transcript mismatch before importing. Lines `BK081` to `BK092` supply the separate listening test and stay out of training. Record those as well if you want human reference takes for the test.
+
+```bash
+export TARAM_TTS_RUN_DIR="$PWD/local-data/tts-pilot/run-02"
+python -m server.tts_recordings prepare --output "$TARAM_TTS_RUN_DIR"
+bash scripts/run-tts-pilot.sh 6 smoke
+bash scripts/run-tts-pilot.sh 120 candidate
+python -m server.tts_pilot review \
+  --items "$TARAM_TTS_RUN_DIR/evaluation.json" \
+  --baseline models/mms-tts-bcl \
+  --candidate "$TARAM_TTS_RUN_DIR/candidate" \
+  --output "$TARAM_TTS_RUN_DIR/listening"
+```
+
+Open `local-data/tts-pilot/run-02/listening/index.html`. Each run starts from the original model and uses the new session's recordings. The previous PLD pilot is in `run-01`. For another round of recording, leave the saved WAVs in place and choose a fresh output such as `run-03`. Review the results before changing the voice TARAM serves.
+
 ## Enable and evaluate Whisper
 
 ```powershell
